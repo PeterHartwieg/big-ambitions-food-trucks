@@ -173,7 +173,10 @@ internal static class ServingWork {
     public static class CartQueueView {
         public static (int Side, Vector3? Window)? Window;
         public static List<int> Flips=new(); public static List<int> Quiet=new(); public static List<string> Shown=new();
-        public static (int Side, Vector3? Window)? Statistical(VehicleController controller,int side) { Quiet.Add(side); Window=(side,null); return Window; }
+        public static bool ThrowAfterQuiet;
+        public static (int Side, Vector3? Window)? Statistical(VehicleController controller,int side) {
+            Quiet.Add(side); Window=(side,null); if(ThrowAfterQuiet) throw new InvalidOperationException("layout failed"); return Window;
+        }
         public static void Visible(string id)=>Shown.Add(id);
         public static void Recheck() {}
         public static (int Side, Vector3? Window)? PrepareServing(VehicleController controller)=>Window;
@@ -198,7 +201,8 @@ internal static class ServingWork {
     }
     public static class Log {
         public static List<string> Lines=new(); public static void Info(string s)=>Lines.Add(s);
-        public static void Error(string s)=>throw new Exception(s);
+        public static bool AllowErrors; public static List<string> Errors=new();
+        public static void Error(string s) { if(!AllowErrors) throw new Exception(s); Errors.Add(s); }
     }
 }
 class Harness {
@@ -222,6 +226,20 @@ class Harness {
             s.Open(c);
             Check(CartServing.LastAttempt!.Ground==FoodTrucks.Core.Fleet.WorkGround.PlayerOnly && CartQueueView.Quiet.SequenceEqual(new[]{1}) && CartQueueView.Flips.Count==0,
                 "mixed coverage: NPC mesh on the customer side, player-only worker point; no visible line");
+            s.Release("done");
+        }
+        foreach(var failure in new[]{"warp","exception"}) {
+            var (s,p,c)=Setup(); NavMesh.PedestrianGround=(at,r)=>null; TrafficLanes.Current.Unavailable=false;
+            if(failure=="warp") p.Character.navmeshAgent.WarpWorks=false; else { CartQueueView.ThrowAfterQuiet=true; Log.AllowErrors=true; }
+            try { s.Open(c); } finally { CartQueueView.ThrowAfterQuiet=false; Log.AllowErrors=false; }
+            Check(failure=="warp" ? Log.Errors.Count==0 : Log.Errors.Count==1 && Log.Errors[0].Contains("layout failed"),"placement exception logged: "+failure);
+            Log.Errors.Clear();
+            Check(!s.PlayerAt("cart") && CartServing.LastAttempt!.Outcome=="move_failed","failed player-only placement holds no stance: "+failure);
+            Check(CartQueueView.Quiet.SequenceEqual(new[]{1}) && CartQueueView.Shown.SequenceEqual(new[]{"cart"}),"a failed player-only placement restores the visible queue: "+failure);
+            CartQueueView.Quiet.Clear(); CartQueueView.Shown.Clear(); CartSelling.Notices.Clear();
+            p.Character.navmeshAgent.WarpWorks=true; NavMesh.PedestrianGround=(at,r)=>at; NavMesh.Start=p.transform.position;
+            s.Open(c);
+            Check(s.PlayerAt("cart") && CartServing.LastAttempt!.Ground==FoodTrucks.Core.Fleet.WorkGround.Pedestrian && CartQueueView.Quiet.Count==0,"the next NPC-safe placement keeps the normal visible queue: "+failure);
             s.Release("done");
         }
         foreach(var bad in new[]{"lanes","road","surface","clearance","unknown clearance","pavement edge"}) {

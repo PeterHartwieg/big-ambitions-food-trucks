@@ -78,6 +78,7 @@ namespace FoodTrucks
                 Log.Error("Cart serving: " + ex);
                 Fail(trying, WorkWindowRefusal.MoveFailed, $"Work the window: {id}: placement threw {ex.GetType().Name}.");
             }
+            if (vehicleId != id) CartQueueView.Visible(id);
         }
 
         private WorkWindowAttempt Begin(string id)
