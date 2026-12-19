@@ -273,11 +273,11 @@ namespace FoodTrucks
                     heights.Add((surfaceHits[i].point.y, c.gameObject.layer == LayerHelper.RoadsLayerIndex));
                     found.Add(surfaceHits[i]);
                 }
-                if (!(StreetSurface.SurfaceIndex(position.y, heights) is { } index)) return default;
+                if (!(StreetSurface.SurfaceIndex(position.y, heights, out var top) is { } index)) return default;
                 var hit = found[index];
                 if (!heights[index].Road) return (false, hit.collider.name, false);
                 for (var i = 0; i < found.Count; i++)
-                    if (heights[i].Road && heights[i].Y == heights[index].Y && !SpansRoadside(found[i]))
+                    if (heights[i].Road && StreetSurface.AtSurface(position.y, top, heights[i].Y) && !SpansRoadside(found[i]))
                         return (true, found[i].collider.name, false);
                 return (true, hit.collider.name, true);
             }

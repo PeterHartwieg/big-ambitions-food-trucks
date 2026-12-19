@@ -261,20 +261,26 @@ namespace FoodTrucks.Core.Fleet
 
         private const double TieMetres = 0.0001;
 
+        public static bool AtSurface(double pointY, double top, double y) =>
+            y <= top && top - y <= TieMetres && pointY - y <= BelowMetres;
+
         public static bool SharedGroundPlane(bool lanesKnown, double? laneMetres, bool spansRoadside, bool surrounded) =>
             lanesKnown && spansRoadside && !surrounded &&
             (laneMetres == null || (laneMetres > HatchSide.RoadsideMetres && !double.IsInfinity(laneMetres.Value)));
 
-        public static int? SurfaceIndex(double pointY, IReadOnlyList<(double Y, bool Road)> hits)
+        public static int? SurfaceIndex(double pointY, IReadOnlyList<(double Y, bool Road)> hits) =>
+            SurfaceIndex(pointY, hits, out _);
+
+        public static int? SurfaceIndex(double pointY, IReadOnlyList<(double Y, bool Road)> hits, out double top)
         {
-            var top = double.NegativeInfinity;
+            top = double.NegativeInfinity;
             foreach (var hit in hits)
                 if (hit.Y <= pointY + AboveMetres && pointY - hit.Y <= BelowMetres && hit.Y > top) top = hit.Y;
             int? best = null;
             for (var i = 0; i < hits.Count; i++)
             {
                 var hit = hits[i];
-                if (!(hit.Y <= top && top - hit.Y <= TieMetres && pointY - hit.Y <= BelowMetres)) continue;
+                if (!AtSurface(pointY, top, hit.Y)) continue;
                 if (best == null || (hit.Road && !hits[best.Value].Road) ||
                     (hit.Road == hits[best.Value].Road && hit.Y > hits[best.Value].Y)) best = i;
             }
@@ -285,10 +291,10 @@ namespace FoodTrucks.Core.Fleet
     public static class LaneGeometry
     {
         public const double SurfaceHeightMetres = 1.5;
-        private const double JunctionReach = 3 * HatchSide.RoadsideMetres;
+        public const double JunctionReach = 3 * HatchSide.RoadsideMetres;
         private const double Cos120Degrees = -0.5;
 
-        private static (double X, double Z, double Distance)? Offset((double X, double Y, double Z) point,
+        private static (double X, double Z, double Distance, double T)? Offset((double X, double Y, double Z) point,
             (double X, double Y, double Z) a, (double X, double Y, double Z) b, double maxHeight)
         {
             var low = 0.0;
@@ -313,7 +319,7 @@ namespace FoodTrucks.Core.Fleet
             var t = Math.Max(low, Math.Min(high, projection));
             var dx = a.X + abx * t - point.X;
             var dz = a.Z + abz * t - point.Z;
-            return (dx, dz, Math.Sqrt(dx * dx + dz * dz));
+            return (dx, dz, Math.Sqrt(dx * dx + dz * dz), t);
         }
 
         public static bool Within((double X, double Y, double Z) centre, (double X, double Y, double Z) a,
@@ -325,23 +331,35 @@ namespace FoodTrucks.Core.Fleet
         {
             var best = double.PositiveInfinity;
             var index = -1;
-            var closest = (X: 0.0, Z: 0.0);
             for (var i = 0; i < segments.Count; i++)
             {
                 var (a, b) = segments[i];
                 if (!(Offset(point, a, b, maxHeight) is { } offset) || offset.Distance >= best) continue;
                 best = offset.Distance;
-                closest = (offset.X, offset.Z);
                 index = i;
             }
             if (index < 0) return null;
             if (best > HatchSide.RoadsideMetres && best <= JunctionReach)
             {
+                var continuing = new HashSet<(double, double, double)>();
+                var approaches = new List<(double X, double Z, double Distance, (double, double, double)? Endpoint)>();
                 foreach (var (a, b) in segments)
                 {
-                    if (!(Offset(point, a, b, maxHeight) is { } other) || other.Distance > JunctionReach) continue;
-                    var dot = closest.X * other.X + closest.Z * other.Z;
-                    if (dot <= Cos120Degrees * best * other.Distance) return (best, index, true);
+                    if (!(Offset(point, a, b, maxHeight) is { } offset) || offset.Distance > JunctionReach) continue;
+                    if (offset.T > 0) continuing.Add(a);
+                    if (offset.T < 1 && a != b) continuing.Add(b);
+                    approaches.Add((offset.X, offset.Z, offset.Distance, offset.T == 0 ? a : offset.T == 1 ? b : null));
+                }
+                approaches.RemoveAll(p => p.Endpoint is { } end && continuing.Contains(end));
+                for (var i = 0; i < approaches.Count; i++)
+                {
+                    var offset = approaches[i];
+                    for (var j = 0; j < i; j++)
+                    {
+                        var other = approaches[j];
+                        var dot = offset.X * other.X + offset.Z * other.Z;
+                        if (dot <= Cos120Degrees * offset.Distance * other.Distance) return (best, index, true);
+                    }
                 }
             }
             return (best, index, false);

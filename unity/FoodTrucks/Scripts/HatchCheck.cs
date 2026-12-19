@@ -96,18 +96,28 @@ namespace FoodTrucks
     {
         private const float CellSize = 60f;
         private static TrafficManager? indexedManager;
+        private static TrafficLanes? indexFailure;
+        private static readonly HashSet<(int X, int Z)> incomplete = new HashSet<(int, int)>();
         private static readonly Dictionary<(int X, int Z), List<(Vector3 A, Vector3 B)>> cells = new Dictionary<(int, int), List<(Vector3, Vector3)>>();
         private readonly List<(Vector3 A, Vector3 B)> segments;
         private readonly string? problem;
+        private readonly Vector3 centre;
+        private readonly float radius;
+        private readonly double height;
 
-        private TrafficLanes(List<(Vector3, Vector3)> segments, string? problem, bool unavailable = false)
+        private TrafficLanes(List<(Vector3, Vector3)> segments, string? problem, Vector3 centre, float radius, double height)
         {
-            Unavailable = unavailable;
             this.segments = segments;
             this.problem = problem;
+            this.centre = centre;
+            this.radius = radius;
+            this.height = height;
         }
 
-        public static readonly TrafficLanes None = new TrafficLanes(new List<(Vector3, Vector3)>(), "traffic system not running", unavailable: true);
+        private TrafficLanes(string problem) : this(new List<(Vector3, Vector3)>(), problem, default, 0, 0) =>
+            Unavailable = true;
+
+        public static readonly TrafficLanes None = new TrafficLanes("traffic system not running");
 
         public bool Unavailable { get; }
 
@@ -126,14 +136,22 @@ namespace FoodTrucks
 
         private static void Index(TrafficManager manager)
         {
-            indexedManager = null;
+            indexedManager = manager;
+            indexFailure = null;
             cells.Clear();
+            incomplete.Clear();
             var all = new List<Waypoint>();
             manager.GetClosestWaypoint(Vector3.zero, 100000f, w =>
             {
                 if (w != null) all.Add(w);
                 return false;
             });
+            if (all.Count == 0)
+            {
+                indexedManager = null;
+                indexFailure = new TrafficLanes("no traffic waypoints loaded");
+                return;
+            }
             foreach (var waypoint in all)
             {
                 var a = waypoint.position;
@@ -141,13 +159,16 @@ namespace FoodTrucks
                 foreach (var index in (waypoint.neighbors ?? new List<int>()).Concat(waypoint.prev ?? new List<int>()))
                 {
                     var other = manager.GetWaypoint(index);
-                    if (other == null) throw new InvalidOperationException("missing traffic waypoint");
+                    if (other == null)
+                    {
+                        incomplete.UnionWith(Cells(a, a));
+                        continue;
+                    }
                     Add(a, other.position);
                     isolated = false;
                 }
                 if (isolated) Add(a, a);
             }
-            indexedManager = manager;
 
             void Add(Vector3 a, Vector3 b)
             {
@@ -171,29 +192,43 @@ namespace FoodTrucks
                     return None;
                 }
                 var manager = TrafficManager.Instance;
-                if (!ReferenceEquals(manager, indexedManager)) Index(manager);
+                if (!ReferenceEquals(manager, indexedManager))
+                {
+                    try { Index(manager); }
+                    catch (Exception ex) { indexFailure = new TrafficLanes("traffic index unreadable: " + ex.Message); }
+                }
+                if (indexFailure != null) return indexFailure;
                 var extent = new Vector3(radius, 0, radius);
                 var found = new HashSet<(Vector3 A, Vector3 B)>();
                 foreach (var cell in Cells(centre - extent, centre + extent))
                 {
+                    if (incomplete.Contains(cell)) return new TrafficLanes("missing traffic waypoint");
                     if (!cells.TryGetValue(cell, out var list)) continue;
                     foreach (var segment in list)
                         if (LaneGeometry.Within(Point(centre), Point(segment.A), Point(segment.B), radius, double.PositiveInfinity))
                             found.Add(segment);
                 }
-                return new TrafficLanes(found.ToList(), null);
+                return new TrafficLanes(found.ToList(), null, centre, radius, double.PositiveInfinity);
             }
             catch (Exception ex)
             {
-                return new TrafficLanes(new List<(Vector3, Vector3)>(), "traffic lanes unreadable: " + ex.Message, unavailable: true);
+                return new TrafficLanes("traffic lanes unreadable: " + ex.Message);
             }
+        }
+
+        private bool Covers(Vector3 point, double margin, double vertical)
+        {
+            var x = (double)point.x - centre.x;
+            var z = (double)point.z - centre.z;
+            return Math.Sqrt(x * x + z * z) + margin <= radius && Math.Abs((double)point.y - centre.y) + vertical <= height;
         }
 
         public TrafficLanes Within(Vector3 centre, float radius)
         {
             if (Unavailable) return this;
+            if (!Covers(centre, radius, LaneReach.HeightMetres)) return Near(centre, radius);
             var kept = segments.Where(s => LaneGeometry.Within(Point(centre), Point(s.A), Point(s.B), radius, LaneReach.HeightMetres)).ToList();
-            return new TrafficLanes(kept, kept.Count == 0 ? $"no traffic lanes within {radius:F0} m" : null);
+            return new TrafficLanes(kept, kept.Count == 0 ? $"no traffic lanes within {radius:F0} m" : null, centre, radius, LaneReach.HeightMetres);
         }
 
         public float? Distance(Vector3 point)
@@ -214,12 +249,15 @@ namespace FoodTrucks
 
         private List<((double X, double Y, double Z) A, (double X, double Y, double Z) B)>? solid;
 
-        public (float Distance, Vector3 A, Vector3 B, bool Surrounded)? SurfaceNearest(Vector3 point)
+        public (float Distance, Vector3 A, Vector3 B, bool Surrounded)? SurfaceNearest(Vector3 point, out bool unavailable)
         {
-            if (segments.Count == 0) return null;
-            solid ??= segments.Select(s => (Point(s.A), Point(s.B))).ToList();
-            if (!(LaneGeometry.Nearest((point.x, point.y, point.z), solid) is { } found)) return null;
-            var (a, b) = segments[found.Segment];
+            var lanes = Unavailable || Covers(point, LaneGeometry.JunctionReach, LaneGeometry.SurfaceHeightMetres)
+                ? this : Read(point, (float)LaneGeometry.JunctionReach);
+            unavailable = lanes.Unavailable;
+            if (lanes.segments.Count == 0) return null;
+            lanes.solid ??= lanes.segments.Select(s => (Point(s.A), Point(s.B))).ToList();
+            if (!(LaneGeometry.Nearest(Point(point), lanes.solid) is { } found)) return null;
+            var (a, b) = lanes.segments[found.Segment];
             return ((float)found.Distance, a, b, found.Surrounded);
         }
 

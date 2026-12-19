@@ -243,8 +243,10 @@ internal static class ServingWork {
         }
         public void Lane(Vector3 at,float distance) =>
             Add(at+new Vector3(-60,0,distance),at+new Vector3(60,0,distance));
-        public Waypoint GetWaypoint(int i)=>Points[i];
+        public int Scans;
+        public Waypoint? GetWaypoint(int i)=>i==-1 ? null : Points[i];
         public void GetClosestWaypoint(Vector3 centre,float radius,Func<Waypoint,bool> visit) {
+            Scans++;
             foreach(var w in Points) if(Vector3.Distance(centre,w.position)<=radius && visit(w)) break;
         }
     }
@@ -385,6 +387,7 @@ class Harness {
         NavMesh.Ground=(p,r)=>p; NavMesh.PedestrianGround=(p,r)=>p;
         NavMesh.Route=p=>(true,NavMeshPathStatus.PathComplete); NavMesh.Paths.Clear(); NavMesh.Destinations.Clear();
         Legality.Parking=p=>false; Legality.Crossing=false; TrafficManager.Reads=0; TrafficManager.Instance=new(); TrafficManager.IsInitialized=false; Physics.ParkingArea=false; Log.Lines.Clear();
+        TrafficManager.Instance.Points.Add(new(new(500,0,500)));
         NavMesh.Edge=p=>1f; Physics.Hits=[(new("Pavement",false),0)]; CartSelling.Notices.Clear(); CartQueueView.Flips.Clear();
         CartQueueView.Quiet.Clear(); CartQueueView.Shown.Clear(); TruckWindow.Entered.Clear();
         PlayerActivity.PlayerActivityUI.IsPanelOpen=false;
@@ -414,6 +417,42 @@ class Harness {
         Check(Log.Lines.Any(x=>x.Contains("side right") && x.Contains("side left")),"both counter sides tried: "+why);
     }
     static void Main() {
+        foreach(var elevated in new[]{false,true}) {
+            Setup();
+            TrafficManager.IsInitialized=true;
+            var map=TrafficManager.Instance;
+            var point=elevated ? new Vector3(0,4,0) : new Vector3(0,0,29);
+            map.Lane(point,2);
+            var lanes=TrafficLanes.Near(Vector3.zero,30);
+            Check(!lanes.Known && !lanes.Unavailable,"lane outside cart snapshot");
+            Check(QueueLine.OnStreet(point,lanes)=="traffic lane / roadside strip","path point rechecks lane coverage");
+            Check(map.Scans==1,"path refresh uses city index");
+        }
+        {
+            Setup();
+            TrafficManager.IsInitialized=true;
+            var map=TrafficManager.Instance;
+            map.Points.Clear();
+            Physics.Hits=[(new("Broad",true),0)];
+            var lanes=TrafficLanes.Near(Vector3.zero,30);
+            Check(lanes.Unavailable && QueueLine.OnStreet(Vector3.zero,lanes)=="Roads layer","empty city cannot verify broad pavement");
+            map.Lane(Vector3.zero,45);
+            lanes=TrafficLanes.Near(Vector3.zero,30);
+            Check(!lanes.Unavailable && QueueLine.OnStreet(Vector3.zero,lanes)==null && map.Scans==2,"retry after waypoints load");
+        }
+        {
+            Setup();
+            TrafficManager.IsInitialized=true;
+            var map=TrafficManager.Instance;
+            map.Points.Add(new(new(1,0,1)){neighbors=[-1]});
+            map.Lane(new(200,0,0),2);
+            Check(TrafficLanes.Read(new(-5,0,0),10).Unavailable,"query overlaps incomplete cell");
+            Check(TrafficLanes.Near(new(200,0,0),30).Known,"good lanes remain indexed");
+            Physics.Hits=[(new("Broad",true),0)];
+            var safe=TrafficLanes.Near(new(-35,0,0),30);
+            Check(!safe.Unavailable && QueueLine.OnStreet(new(-6,0,0),safe)=="Roads layer","path refresh reports incomplete coverage");
+            Check(TrafficLanes.Near(Vector3.zero,30).Unavailable && map.Scans==1,"broken link stays local without rescanning");
+        }
         foreach(var scenario in new[]{"long crossing","ramp","multiple lanes","junction","parking aisle","saturated","unreadable"}) {
             var (s,p,c)=Setup();
             TrafficManager.IsInitialized=true;
@@ -432,16 +471,18 @@ class Harness {
             }
             var nearby=TrafficLanes.Read(new(20,0,0),80).Within(Vector3.zero,30);
             if(scenario=="long crossing" || scenario=="ramp")
-                Check(nearby.SurfaceNearest(Vector3.zero)?.Distance==1,"crossing retained: "+scenario);
+                Check(nearby.SurfaceNearest(Vector3.zero,out _)?.Distance==1,"crossing retained: "+scenario);
             if(scenario=="unreadable") Check(nearby.Unavailable,"broken traffic graph fails closed");
             Stayed(s,p,c,scenario);
+            if(scenario=="unreadable") Check(map.Scans==1,"unexpected scan failure cached per manager");
             Check(NavMesh.Destinations.Count==0,scenario+" rejected before pathing");
         }
-        foreach(var reverse in new[]{true,false}) {
+        foreach(var delta in new[]{-.00005f,0f,.00005f}) foreach(var reverse in new[]{true,false}) {
             var (s,p,c)=Setup();
             TrafficManager.IsInitialized=true;
-            Physics.Hits=[(new("Pavement",false),0),(new("Broad",true),0),(new("Road",true,2),0)];
+            Physics.Hits=[(new("Pavement",false),0),(new("Broad",true),0),(new("Road",true,2),delta)];
             if(reverse) Array.Reverse(Physics.Hits);
+            Check(Legality.Surface(Vector3.zero)==(true,"Road",false),"narrow road wins near tie: "+delta);
             Stayed(s,p,c,"coplanar road takes precedence in both orders");
         }
         foreach(var width in new[]{2f,-1f}) {

@@ -815,7 +815,7 @@ namespace FoodTrucks
             hasSurface = false;
             if (Legality.InParkingLane(position)) return "parking lane";
             if (Legality.NearCrosswalk(position, 0.5f)) return "Crosswalk trigger";
-            var nearest = lanes.SurfaceNearest(position);
+            var nearest = lanes.SurfaceNearest(position, out var unavailable);
             if (nearest is { } lane && lane.Distance <= HatchSide.RoadsideMetres)
             {
                 detail = $"{lane.Distance:F2} m from lane segment {lane.A}-{lane.B}";
@@ -826,9 +826,9 @@ namespace FoodTrucks
             if (surface.Road == true)
             {
                 if (Legality.InParkingArea(position)) return "parking area";
-                var distance = lanes.Unavailable ? "unavailable" : nearest is { } hit ? $"{hit.Distance:F2} m" : "none nearby";
+                var distance = unavailable ? "unavailable" : nearest is { } hit ? $"{hit.Distance:F2} m" : "none nearby";
                 detail = $"{surface.Name}, broad plane {surface.SpansRoadside}, lane {distance}, surrounded {nearest?.Surrounded ?? false}";
-                if (!StreetSurface.SharedGroundPlane(!lanes.Unavailable, nearest?.Distance, surface.SpansRoadside, nearest?.Surrounded ?? false)) return "Roads layer";
+                if (!StreetSurface.SharedGroundPlane(!unavailable, nearest?.Distance, surface.SpansRoadside, nearest?.Surrounded ?? false)) return "Roads layer";
             }
             return null;
         }

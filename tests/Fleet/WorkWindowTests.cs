@@ -271,6 +271,22 @@ public class WorkWindowTests
         Assert.Null(StreetSurface.SurfaceIndex(10, Array.Empty<(double, bool)>()));
     }
 
+    [Theory]
+    [InlineData(4)]
+    [InlineData(6)]
+    public void OpposingApproachesSurroundTJunctionInEitherOrder(double north)
+    {
+        var segments = new List<((double, double, double), (double, double, double))>
+        {
+            ((0, 0, north), (0, 0, 20)),
+            ((6, 0, 0), (20, 0, 0)),
+            ((-6, 0, 0), (-20, 0, 0)),
+        };
+        Assert.True(LaneGeometry.Nearest((0, 0, 0), segments)!.Value.Surrounded);
+        segments.Reverse();
+        Assert.True(LaneGeometry.Nearest((0, 0, 0), segments)!.Value.Surrounded);
+    }
+
     [Fact]
     public void SegmentedRoadAlongsidePavementDoesNotSurroundIt()
     {
