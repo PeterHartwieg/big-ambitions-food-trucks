@@ -2,7 +2,7 @@
 
 Start with a food cart and grow into a fleet of food trucks. Choose your equipment and menu, find customers around the city, work the serving window yourself or send a crew along a weekly route.
 
-**Version 0.10.12, 7 November 2026.** Each cart and truck can run its own marketing, picked on the vehicle's BizMan page: Flyers, Local ads or Citywide ads bring 10%, 20% or 30% more passers for $20, $45 or $80 a day on a cart and $60, $140 or $240 on a truck. A level starts the next day and its fee is charged at midnight; if the fee can't be paid, the marketing turns off and a notice says so. Earlier 0.10.x releases added the daily shift limit on the Schedule tab, commissary and event addresses with map and GPS actions, the "Street food crew" job in the employee list, safe uninstall for vehicles left with the private driver, truck logos, the dedicated drinks fridge and selling a cart at a commissary. The [evidence table](#evidence) below says which of these were seen in game.
+**Version 0.10.13, 19 December 2026.** Fixed "Work the window" failing to start on narrow Manhattan spots, in Industry City, and in The Hamptons, and added a clear message when there isn't a safe spot to stand outside the truck instead of failing silently. Earlier 0.10.x releases added per-vehicle marketing (Flyers, Local ads, Citywide ads on BizMan), the daily shift limit on the Schedule tab, commissary and event addresses with map and GPS actions, the "Street food crew" job in the employee list, safe uninstall for vehicles left with the private driver, truck logos, the dedicated drinks fridge and selling a cart at a commissary. The [evidence table](#evidence) below says which of these were seen in game.
 
 Bugs and balance changes are still possible. We recommend a new save or a backup of your existing save before enabling the mod. Read the removal instructions before unsubscribing.
 
@@ -74,7 +74,7 @@ Created by Peter Hartwieg. Uses the official Hovgaard Games modding SDK and Harm
 
 ## Development
 
-Build with the .NET SDK, Unity 2022.3.62f2 and the official Big Ambitions SDK: `dotnet test`, then `tools/build-mod.sh`. Package the release candidate with `python3 tools/package-release.py --output build/FoodTrucks-0.10.12-rc.zip` and rename it before a final Workshop release. The player-facing change note is `workshop/CHANGENOTE-0.10.12.md`. Contributor rules and release steps are in [AGENTS.md](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/AGENTS.md); decisions are in [docs/design.md](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/docs/design.md).
+Build with the .NET SDK, Unity 2022.3.62f2 and the official Big Ambitions SDK: `dotnet test`, then `tools/build-mod.sh`. Package the release candidate with `python3 tools/package-release.py --output build/FoodTrucks-0.10.13-rc.zip` and rename it before a final Workshop release. The player-facing change note is `workshop/CHANGENOTE-0.10.13.md`. Contributor rules and release steps are in [AGENTS.md](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/AGENTS.md); decisions are in [docs/design.md](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/docs/design.md).
 
 A supplied local package installs as a complete `FoodTrucks` folder in `ModsLocal`, with the game closed. The DLL or source checkout alone is not installable. Open the folder through **Mods → Mod Creator → Browse mod folder**.
 
@@ -90,6 +90,7 @@ Checked means seen in game on the named rig and date. Pending means not yet run 
 
 | Feature | Status | Scope |
 |---|---|---|
+| Work the window placement (0.10.13) | Checked | 6/6 on the Windows test rig (agent1), 19 December 2026 (PR #45); the bumped 0.10.13 package itself was not relaunched ([details](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/CHECKS.md#work-the-window-placement)) |
 | Vehicle marketing (0.10.12) | Checked | MK1–MK7 on the Windows test rig, 7 November 2026; the bumped 0.10.12 package itself was not relaunched ([details](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/CHECKS.md#vehicle-marketing)) |
 | Daily shift limit (0.10.11) | Pending | Automated checks only; the combined 0.10.11 package is unverified ([details](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/CHECKS.md#daily-shift-limit)) |
 | Commissary addresses (0.10.10) | Checked | Five addresses, cards, GPS and calls on the Windows rig, 28 October 2026; the combined 0.10.10 package is unverified ([details](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/CHECKS.md#commissary-addresses)) |
