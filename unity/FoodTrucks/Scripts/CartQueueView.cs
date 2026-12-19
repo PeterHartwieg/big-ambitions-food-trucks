@@ -135,7 +135,7 @@ namespace FoodTrucks
             var self = instance;
             if (self == null) return;
             self.lines.TryGetValue(vehicleId, out var line);
-            if (!self.statistical.Remove(vehicleId) && (line == null || line.HasPlaces)) return;
+            if (!self.statistical.Remove(vehicleId) && (line == null || (line.HasPlaces && !line.IsForced))) return;
             if (line != null)
             {
                 line.Destroy("serving layout released");
@@ -407,6 +407,7 @@ namespace FoodTrucks
         public Action? OnSpawned { get; set; }
         public Action<long>? Paid { get; set; }
         public bool HasPlaces => places.Count > 0;
+        public bool IsForced { get; private set; }
         public IReadOnlyList<Vector3> Places => places;
         public int Side { get; private set; }
         public Vector3? WindowPlace => places.Count > 0 ? places[0] : (Vector3?)null;
@@ -421,6 +422,7 @@ namespace FoodTrucks
             Log.Info($"Queue view: line at {KindOf(vehicleId)} {vehicleId}: {detail}.");
             return new QueueLine(vehicleId, root, places, look, ends, service, lanes)
             {
+                IsForced = forcedSide.HasValue,
                 Side = side, laidAt = cart.position, laidRotation = cart.rotation, checksMoves = shape == WindowShape.For("cart"), laidAlong = shape == WindowShape.For("cart") ? CartStanceWorld.WorkAlong(cart) : 0,
             };
         }

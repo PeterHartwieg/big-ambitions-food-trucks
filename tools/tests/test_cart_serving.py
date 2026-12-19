@@ -236,6 +236,7 @@ internal static class ServingWork {
             return Window;
         }
         public static (int Side, Vector3? Window)? FlipServing(VehicleController controller,int side) {
+            instance.lines["cart"]=new() { IsForced=true };
             Flips.Add(side); Window=(side,EmptyFlip ? null : controller.transform.position+controller.transform.right*(side*1.05f)); return Window;
         }
     }
@@ -267,6 +268,7 @@ internal static class ServingWork {
     }
     LANE_METHODS
     public class QueueLine {
+        public bool IsForced;
         public bool HasPlaces=>CartQueueView.Window?.Window!=null;
         public void Destroy(string reason) {}
         STREET_METHODS
@@ -616,16 +618,17 @@ class Harness {
             Check(Log.Lines.Any(x=>x.Contains("fallback behind the cart")),"fallback logged");
             Check(NavMesh.Paths.Count==1,"reuse one path across the search"); s.Release("done");
         }
+        foreach(var empty in new[]{true,false})
         foreach(var failure in new[]{"warp","startup"}) {
             var (s,p,c)=Setup();
             var original=CartQueueView.PrepareServing(c);
-            Check(original?.Window!=null,"crew queue initially visible");
-            CartQueueView.EmptyFlip=true;
+            Check(original?.Side==1 && original?.Window!=null,"crew queue initially visible");
+            CartQueueView.EmptyFlip=empty;
             NavMesh.Ground=(at,r)=>Sample(at,r,new Vector3(.85f,0,0));
             p.Character.navmeshAgent.WarpWorks=failure!="warp";
             s.Open(c);
             if(failure=="startup") {
-                Check(s.Pending && !CartQueueView.instance.lines["cart"].HasPlaces,"forced side has no customer places");
+                Check(s.Pending && CartQueueView.Window?.Side==-1 && CartQueueView.instance.lines["cart"].HasPlaces==!empty,"forced queue before startup failure");
                 s.StartFailed(WorkWindowRefusal.WorkNotStarted);
             }
             Check(!s.PlayerAt("cart") && CartQueueView.Flips.SequenceEqual(new[]{-1}),"failed flip releases stance: "+failure);

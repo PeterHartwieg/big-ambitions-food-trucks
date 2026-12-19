@@ -327,6 +327,39 @@ public class WorkWindowTests
     }
 
     [Fact]
+    public void CornerBeyondStraightPavementDoesNotSurroundIt()
+    {
+        foreach (var joints in new[] { new[] { -20, 0, 16 }, new[] { -20, -16, -12, -8, -4, 0, 4, 8, 12, 16 } })
+        {
+            var segments = new List<((double, double, double), (double, double, double))>
+            {
+                ((16, 0, 0), (16, 0, 10)),
+                ((16, 0, 10), (16, 0, 30)),
+            };
+            for (var i = 1; i < joints.Length; i++)
+                segments.Add(((joints[i - 1], 0, 0), (joints[i], 0, 0)));
+            Assert.False(LaneGeometry.Nearest((8, 0, -3.5), segments)!.Value.Surrounded);
+            segments.AddRange(segments.Select(s => (s.Item2, s.Item1)).ToArray());
+            Assert.False(LaneGeometry.Nearest((8, 0, -3.5), segments)!.Value.Surrounded);
+        }
+    }
+
+    [Fact]
+    public void DistantTurnsAtBothEndsOfStraightPavementDoNotSurroundIt()
+    {
+        var segments = new List<((double, double, double), (double, double, double))>
+        {
+            ((-20, 0, 20), (-20, 0, 3.65)),
+            ((-20, 0, 3.65), (-7.35, 0, 3.65)),
+            ((-7.35, 0, 3.65), (7.35, 0, 3.65)),
+            ((7.35, 0, 3.65), (20, 0, 3.65)),
+            ((20, 0, 3.65), (20, 0, 20)),
+        };
+        foreach (var x in new[] { -8, -1, 0, 1, 8 })
+            Assert.False(LaneGeometry.Nearest((x, 0, 0), segments)!.Value.Surrounded);
+    }
+
+    [Fact]
     public void GradualFourteenDegreeBendAlongsidePavementDoesNotSurroundIt()
     {
         var segments = new List<((double, double, double), (double, double, double))>

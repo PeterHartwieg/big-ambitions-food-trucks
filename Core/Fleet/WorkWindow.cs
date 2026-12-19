@@ -364,21 +364,21 @@ namespace FoodTrucks.Core.Fleet
                 var outgoing = continuing.ToLookup(c => c.Start);
                 bool ContinuesStraight((double, double, double) start, double dx, double dz)
                 {
-                    var pending = new Stack<((double, double, double) Previous, (double, double, double) Current, double X, double Z)>();
+                    var pending = new Stack<((double, double, double) Previous, (double, double, double) Current)>();
                     var visited = new HashSet<(double, double, double)>();
-                    pending.Push((start, start, dx, dz));
+                    pending.Push((start, start));
                     while (pending.Count > 0)
                     {
-                        var (previous, current, x, z) = pending.Pop();
+                        var (previous, current) = pending.Pop();
                         if (!visited.Add(current)) continue;
                         var terminal = current != start;
                         foreach (var c in outgoing[current])
                         {
                             if (c.End == previous || (current == start && c.T == 0)) continue;
                             terminal = false;
-                            if (x * c.X + z * c.Z < Cos15Degrees) continue;
-                            var crossesProjection = c.T > 0 && c.T < 1;
-                            pending.Push((current, c.End, crossesProjection ? c.X : x, crossesProjection ? c.Z : z));
+                            if (dx * c.X + dz * c.Z < Cos15Degrees) continue;
+                            if (c.T < 1) return true;
+                            pending.Push((current, c.End));
                         }
                         if (terminal) return true;
                     }
