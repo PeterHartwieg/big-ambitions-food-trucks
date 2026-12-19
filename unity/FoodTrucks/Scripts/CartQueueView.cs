@@ -28,6 +28,7 @@ namespace FoodTrucks
         private readonly Dictionary<string, QueueLine> lines = new Dictionary<string, QueueLine>();
         private readonly Dictionary<string, (ServiceState Service, int Side)> lastSides = new Dictionary<string, (ServiceState, int)>();
         private readonly List<QueueLine> departing = new List<QueueLine>();
+        private readonly Dictionary<string, int> statistical = new Dictionary<string, int>();
         private float nextCheck;
         private int spawnedTotal;
         private int mostAtOnce;
@@ -49,6 +50,7 @@ namespace FoodTrucks
         {
             SceneManager.activeSceneChanged -= OnSceneChanged;
             RemoveAll("view disabled");
+            statistical.Clear();
             if (instance == this) instance = null;
             if (spawnedTotal > 0) Log.Info($"Queue view: {spawnedTotal} people shown this session, {mostAtOnce} at most at once.");
         }
@@ -109,6 +111,40 @@ namespace FoodTrucks
             var line = self.CreateLine(vehicle, controller, CartStance.Side(side));
             return (CartStance.Side(side), line.WindowPlace);
         }
+
+        internal static (int Side, Vector3? Window)? Statistical(VehicleController controller, int side)
+        {
+            var self = instance;
+            var vehicle = StreetSales.Find(FoodTrucksSession.CurrentState, controller.vehicleInstance.id);
+            if (self == null || !self.enabled || Suspended || vehicle?.IsOpen != true || vehicle.Service == null ||
+                DemandData.Rules == null) return null;
+            self.statistical[vehicle.VehicleId] = CartStance.Side(side);
+            if (self.lines.TryGetValue(vehicle.VehicleId, out var old))
+            {
+                old.Destroy("player-only stance");
+                WindowCrew.Remove(vehicle.VehicleId);
+                self.lines.Remove(vehicle.VehicleId);
+            }
+            Log.Info($"Queue view: cart {vehicle.VehicleId}: the player stands on player-only ground; customers stay statistical, queue side {(side > 0 ? "right" : "left")} kept for the counter.");
+            self.CreateLine(vehicle, controller, CartStance.Side(side));
+            return (CartStance.Side(side), null);
+        }
+
+        internal static void Visible(string vehicleId)
+        {
+            var self = instance;
+            if (self == null || !self.statistical.Remove(vehicleId)) return;
+            if (self.lines.TryGetValue(vehicleId, out var line))
+            {
+                line.Destroy("player-only stance ended");
+                WindowCrew.Remove(vehicleId);
+                self.lines.Remove(vehicleId);
+            }
+            self.nextCheck = 0f;
+            VehicleDisplays.QueueChanged();
+        }
+
+        internal static bool IsStatistical(string vehicleId) => instance != null && instance.statistical.ContainsKey(vehicleId);
 
         public static IReadOnlyList<Vector3>? PlacesOf(string vehicleId) =>
             instance != null && instance.lines.TryGetValue(vehicleId, out var line) && line.HasPlaces ? line.Places : null;
@@ -258,7 +294,9 @@ namespace FoodTrucks
             var rules = DemandData.Rules!;
             var kind = FoodTrucksMod.KindOf(controller.vehicleInstance?.vehicleTypeName) ?? "cart";
             var limit = rules.Service.QueueLimit(kind, rules.Queue.MaxQueue);
-            var line = QueueLine.Create(vehicle.VehicleId, controller.transform, limit, vehicle.Service!, WindowShape.For(kind), forcedSide);
+            var hidden = statistical.TryGetValue(vehicle.VehicleId, out var quiet);
+            if (hidden) forcedSide ??= quiet;
+            var line = QueueLine.Create(vehicle.VehicleId, controller.transform, limit, vehicle.Service!, WindowShape.For(kind), forcedSide, hidden);
             line.OnSpawned = () => spawnedTotal++;
             var id = vehicle.VehicleId;
             line.Paid = customer => CartSelling.Paid(id, customer);
@@ -375,9 +413,9 @@ namespace FoodTrucks
         public int Count => people.Count + leaving.Count;
         public bool Finished => Count == 0 || Time.time - closedAt > ClosingSeconds;
 
-        public static QueueLine Create(string vehicleId, Transform cart, int queueLimit, ServiceState service, WindowShape shape, int? forcedSide = null)
+        public static QueueLine Create(string vehicleId, Transform cart, int queueLimit, ServiceState service, WindowShape shape, int? forcedSide = null, bool hidden = false)
         {
-            var (places, look, ends, detail, side, lanes) = Layout(cart, queueLimit + 1 + ExtraPlaces, shape, forcedSide);
+            var (places, look, ends, detail, side, lanes) = Layout(cart, queueLimit + 1 + ExtraPlaces, shape, forcedSide, hidden);
             var root = new GameObject("FoodTrucks.Queue." + vehicleId);
             root.AddComponent<QueueLineRoot>();
             Log.Info($"Queue view: line at {KindOf(vehicleId)} {vehicleId}: {detail}.");
@@ -635,7 +673,7 @@ namespace FoodTrucks
             return lanes == null ? null : WayIn(wanted, position, QueuePerson.PedestrianFilter, lanes, new NavMeshPath(), new Rejections());
         }
 
-        private static (List<Vector3> Places, Vector3 Look, List<Vector3> Ends, string Detail, int Side, TrafficLanes Lanes) Layout(Transform cart, int count, WindowShape shape, int? forcedSide)
+        private static (List<Vector3> Places, Vector3 Look, List<Vector3> Ends, string Detail, int Side, TrafficLanes Lanes) Layout(Transform cart, int count, WindowShape shape, int? forcedSide, bool hidden = false)
         {
             var forward = Direction(cart.forward);
             var right = Direction(cart.right);
@@ -644,6 +682,7 @@ namespace FoodTrucks
             var filter = QueuePerson.PedestrianFilter;
             var rejected = new Rejections();
             var lanes = TrafficLanes.Near(center, 30f);
+            if (hidden) return (new List<Vector3>(), center, new List<Vector3>(), "player-only stance; customers statistical, nobody shown", 0, lanes);
 
             var sides = forcedSide is { } forced ? new[] { forced } : shape.Sides.Where(side =>
             {

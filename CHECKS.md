@@ -84,13 +84,14 @@ Issue #44: Work the window failed silently on narrow pavement, in Industry City 
 | Check | Do | Look for | Evidence |
 | --- | --- | --- | --- |
 | WW1 | Manhattan: open a cart on a narrow sidewalk with the queue on the kerb side, then on a wide sidewalk; walk away and press Work the window (button and bridge) | Narrow: the player stands behind the counter, flipping the queue to the other side when only that side fits (`player.work_window.flipped`). Wide: the queue side is kept. Both reach `player.work` for the cart. 0.10.12 leaves the player standing on the narrow sidewalk with no notice | Pending |
-| WW2 | Industry City: open a cart on open pedestrian ground near the commissary bay (about -1439, -1073) where the NPC NavMesh is missing | Player placed on `player_only` ground, work panel running, sales booked with no visible queue; the log names the missing NPC mesh. 0.10.12 places nobody and says nothing | Pending |
+| WW2 | Industry City: open a cart on open pedestrian ground near the commissary bay (about -1439, -1073) where the NPC NavMesh is missing | Player placed on `player_only` ground, work panel running, sales booked with no visible queue, also where the customers' side has NPC NavMesh (`Queue view: ... player-only stance`); walking away brings the normal queue back. 0.10.12 places nobody and says nothing | Pending |
 | WW3 | The Hamptons: open a cart on estate or open pavement over a road ground plane | Placed on pavement; no `Roads layer` rejection from a plane below the walkway in the log; work panel running | Pending |
 | WW4 | Turn the cart 180 degrees (reversed heading) and repeat WW1 | Same outcome mirrored; the player faces the queue | Pending |
 | WW5 | Park a cart in a parking lane, then right beside a crosswalk; press Work the window | Refused with the no-safe-place notice once; the log's first street rejection names the parking lane or crosswalk; the player never stands in the road | Pending |
 | WW6 | Set energy to zero (`debug` or run the needs down), then press Work the window; then Open for business at another cart | The game's own insufficient-energy notice once, the player not moved and any stance kept; Open for business still opens the cart for crew and gives the same notice | Pending |
 | WW7 | Open for business where the player cannot fit, with crew on shift | The cart opens and crew serve as before; the player gets one no-safe-place (or unreachable) notice | Pending |
 | WW8 | Work the window, walk away, press it again; stop work, press it again; press it on a cart closed meanwhile (stale button) and while driving | Each retry reaches `player.work`; the stale and busy presses give one notice each and move nobody | Pending |
+| WW9 | Work at cart A, then Open for business at cart B with zero energy or another activity panel open; separately, press Work the window and open another panel (phone) before the work panel starts | Cart B opens for crew and cart A's stance stays; one notice. An interrupted startup gives one work-not-started notice, `player.work_window.outcome` is never `working` before `player.work` shows the cart, and a retry works | Pending |
 
 ## Schedule paste
 

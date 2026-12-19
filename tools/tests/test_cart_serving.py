@@ -9,6 +9,13 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CartServingTests(unittest.TestCase):
+    def test_open_for_business_leaves_the_stance_to_cart_serving(self):
+        text = (ROOT / 'unity/FoodTrucks/Scripts/CartSelling.cs').read_text()
+        body = text[text.index('private void Open(VehicleController controller)'):text.index('internal static string? PitchProblem(')]
+        self.assertIn('cartServing.OpenedByPlayer(controller, kind);', body)
+        self.assertNotIn('cartServing.Release(', body)
+        self.assertNotIn('cartServing.Open(', body)
+
     def test_placement_fallback_hold_and_release(self):
         with tempfile.TemporaryDirectory(prefix='ft-cart-serving-') as folder:
             root = Path(folder)
@@ -159,10 +166,15 @@ internal static class ServingWork {
         public static Func<Vector3,(bool? Road,string? Name)> Ground=p=>(false,"Pavement");
         public static (bool? Road,string? Name) Surface(Vector3 p)=>Ground(p);
     }
-    public static class TruckWindow { public static string? CurrentPhase; public static string? Phase()=>CurrentPhase; }
+    public static class TruckWindow {
+        public static string? CurrentPhase; public static string? Phase()=>CurrentPhase;
+        public static List<VehicleController> Entered=new(); public static void EnterFromOutside(VehicleController c)=>Entered.Add(c);
+    }
     public static class CartQueueView {
         public static (int Side, Vector3? Window)? Window;
-        public static List<int> Flips=new();
+        public static List<int> Flips=new(); public static List<int> Quiet=new(); public static List<string> Shown=new();
+        public static (int Side, Vector3? Window)? Statistical(VehicleController controller,int side) { Quiet.Add(side); Window=(side,null); return Window; }
+        public static void Visible(string id)=>Shown.Add(id);
         public static void Recheck() {}
         public static (int Side, Vector3? Window)? PrepareServing(VehicleController controller)=>Window;
         public static (int Side, Vector3? Window)? FlipServing(VehicleController controller,int side) {
@@ -196,8 +208,20 @@ class Harness {
             var (s,p,c)=Setup(1,yaw); NavMesh.PedestrianGround=(at,r)=>null; TrafficLanes.Current.Unavailable=false;
             s.Open(c); Near(p.transform.position,Behind(c,1),"safe player-only pavement takes the window where the NPC mesh is missing");
             Check(CartServing.LastAttempt!.Ground==FoodTrucks.Core.Fleet.WorkGround.PlayerOnly && CartSelling.Notices.Count==0,"player-only placement recorded");
-            s.Started();
+            Check(CartQueueView.Quiet.SequenceEqual(new[]{1}) && CartQueueView.Flips.Count==0,"a player-only stance keeps customers statistical on its counter side, never a forced visible line");
+            Check(Quaternion.Angle(p.transform.rotation,Quaternion.LookRotation(c.transform.right))<.001f,"player-only stance still faces across the counter");
+            Check(s.Pending,"attempt pending until the work panel runs"); s.Started(); Check(!s.Pending,"started attempt finished");
             Check(Log.Lines.Any(x=>x.Contains("player-only pavement")) && Log.Lines.Any(x=>x.Contains("player_only ground") && x.Contains("outcome working")),"player-only placement logged");
+            s.Release("done");
+            Check(CartQueueView.Shown.SequenceEqual(new[]{"cart"}),"ending the stance restores normal queue layout");
+        }
+        {
+            var (s,p,c)=Setup(1,0); NavMesh.PedestrianGround=(at,r)=>Vector3.Dot(at-c.transform.position,c.transform.right)>=-.001f ? at : null;
+            TrafficLanes.Current.Unavailable=false; NavMesh.Ground=(at,r)=>Sample(at,r,Behind(c,1),Behind(c,-1));
+            NavMesh.Route=at=>Vector3.Distance(at,Behind(c,-1))<.01f ? (true,NavMeshPathStatus.PathPartial) : (true,NavMeshPathStatus.PathComplete);
+            s.Open(c);
+            Check(CartServing.LastAttempt!.Ground==FoodTrucks.Core.Fleet.WorkGround.PlayerOnly && CartQueueView.Quiet.SequenceEqual(new[]{1}) && CartQueueView.Flips.Count==0,
+                "mixed coverage: NPC mesh on the customer side, player-only worker point; no visible line");
             s.Release("done");
         }
         foreach(var bad in new[]{"lanes","road","surface","clearance","unknown clearance","pavement edge"}) {
@@ -243,6 +267,29 @@ class Harness {
             Check(CartSelling.Notices.SequenceEqual(new[]{"foodtrucks:notification_work_window_stale"}) && CartServing.LastAttempt!.Outcome=="stale_click","stale click refused once");
         }
     }
+    static void OpenForBusiness() {
+        foreach(var reason in new[]{"energy","panel"}) {
+            var (s,p,c)=Setup(); s.Open(c); var held=p.transform.position;
+            var other=new VehicleController { vehicleInstance=new() { id="other" } }; other.transform.position=new(20,0,0);
+            CartSelling.Notices.Clear();
+            if(reason=="energy") SaveGameManager.Current!.Energy=0; else PlayerActivity.PlayerActivityUI.IsPanelOpen=true;
+            s.OpenedByPlayer(other,"cart");
+            Check(s.PlayerAt("cart") && !s.PlayerAt("other"),"opening a second cart keeps the first stance when the player is unavailable: "+reason);
+            Near(p.transform.position,held,"player not moved by Open for business: "+reason);
+            Check(CartSelling.Notices.Count==1,"one notice for Open for business: "+reason);
+            s.Release("done");
+        }
+        {
+            var (s,p,c)=Setup(); s.Open(c); var truck=new VehicleController { vehicleInstance=new() { id="truck" } };
+            s.OpenedByPlayer(truck,"truck");
+            Check(!s.PlayerAt("cart") && TruckWindow.Entered.SequenceEqual(new[]{truck}),"a truck hatch still releases the cart stance");
+        }
+        {
+            var (s,p,c)=Setup(); var other=new VehicleController { vehicleInstance=new() { id="other" } };
+            s.OpenedByPlayer(other,"cart"); Check(s.PlayerAt("other"),"a free player takes the new cart's window");
+            s.Release("done");
+        }
+    }
     static void Startup() {
         var (s,p,c)=Setup(); s.Open(c); Check(s.PlayerAt("cart") && CartServing.LastAttempt!.Outcome=="placed","placed, waiting for the panel");
         s.StartFailed(FoodTrucks.Core.Fleet.WorkWindowRefusal.WorkNotStarted);
@@ -268,6 +315,7 @@ class Harness {
         NavMesh.Route=p=>(true,NavMeshPathStatus.PathComplete); NavMesh.Paths.Clear(); NavMesh.Destinations.Clear();
         QueueLine.Street=p=>null; TrafficLanes.Reads=0; TrafficLanes.Current=new(); Log.Lines.Clear();
         NavMesh.Edge=p=>1f; Legality.Ground=p=>(false,"Pavement"); CartSelling.Notices.Clear(); CartQueueView.Flips.Clear();
+        CartQueueView.Quiet.Clear(); CartQueueView.Shown.Clear(); TruckWindow.Entered.Clear();
         PlayerActivity.PlayerActivityUI.IsPanelOpen=false;
         PlayerHelper.PlayerController.transform.position=new(2,0,-2); NavMesh.Start=PlayerHelper.PlayerController.transform.position;
         var cart=new VehicleController(); cart.transform.rotation=new() { Yaw=yaw };
@@ -461,6 +509,7 @@ class Harness {
             Check(!s.PlayerAt("cart") && CartServing.LastAttempt!.Outcome=="move_failed","failed warp holds no stance");
         }
         PlayerOnly();
+        OpenForBusiness();
         BeforePlacing();
         Startup();
         {

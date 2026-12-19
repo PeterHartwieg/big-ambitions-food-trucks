@@ -32,6 +32,18 @@ namespace FoodTrucks
 
         public bool PlayerAt(string id) => vehicleId == id;
 
+        internal bool Pending => attempt != null && !attempt.Finished;
+
+        public void OpenedByPlayer(VehicleController controller, string kind)
+        {
+            if (kind == "truck")
+            {
+                Release("another window opened");
+                TruckWindow.EnterFromOutside(controller);
+            }
+            else Open(controller);
+        }
+
         public void Refuse(string id, WorkWindowRefusal why, string detail)
         {
             var trying = Begin(id);
@@ -127,7 +139,8 @@ namespace FoodTrucks
             }
             var (spot, placement, behindCart, ground) = choice.Spot;
             var side = choice.Side;
-            if (side != preferred) window = CartQueueView.FlipServing(controller, side) ?? (side, (Vector3?)null);
+            if (ground == WorkGround.PlayerOnly) window = CartQueueView.Statistical(controller, side) ?? (side, (Vector3?)null);
+            else if (side != preferred) window = CartQueueView.FlipServing(controller, side) ?? (side, (Vector3?)null);
             var centre = CartStanceWorld.WorkAlong(controller.transform);
             var look = behindCart && CartStance.FacesAcross(CartStanceWorld.Along(controller.transform, spot), centre)
                 ? spot + CartStanceWorld.Facing(controller.transform, side)
@@ -190,7 +203,7 @@ namespace FoodTrucks
             var trying = attempt;
             attempt = null;
             if (trying == null || !trying.Start()) return;
-            Log.Info($"{summary}; activity: work panel running; outcome working.");
+            Log.Info($"{summary}; activity: work panel running (native state Running); outcome working.");
             summary = null;
         }
 
@@ -226,6 +239,7 @@ namespace FoodTrucks
             if (vehicleId != null)
             {
                 Log.Info($"Cart serving: {vehicleId}: stance released ({reason}).");
+                CartQueueView.Visible(vehicleId);
                 CartQueueView.Recheck();
             }
             vehicleId = null;

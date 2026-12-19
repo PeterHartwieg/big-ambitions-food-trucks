@@ -283,9 +283,7 @@ namespace FoodTrucks
             var serving = HireCrew.Serving(vehicle, HireCrew.Now());
             Log.Info($"Open: {kind} {cart.id} opened by the player with {plan.StockUnits} items; serving: {(serving.Count == 0 ? "the player" : HireCrew.Names(serving))}.");
             if (pitch != null) Say(pitch.Value.Key, kind, pitch.Value.Data);
-            cartServing.Release("another window opened");
-            if (kind == "truck") TruckWindow.EnterFromOutside(controller);
-            else cartServing.Open(controller);
+            cartServing.OpenedByPlayer(controller, kind);
         }
 
         internal static string? PitchProblem(VehicleInstance cart, VehicleController? controller)

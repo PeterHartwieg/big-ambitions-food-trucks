@@ -154,12 +154,12 @@ namespace FoodTrucks {
         static bool CrossesRoad(Vector3 a,Vector3 b,TrafficLanes l,out string s){s="";return false;}
         static Vector3? WayIn(Vector3 p,Vector3 w,NavMeshQueryFilter f,TrafficLanes l,NavMeshPath path,Rejections r)=>p;
         static string Geometry(List<Vector3> p,Transform t,Vector3 v,WindowShape s)=>"checked";
-        public static (int Count,int Side,double Along) LayoutCase(Transform t,string kind,int? forced=null) {var r=Layout(t,4,WindowShape.For(kind),forced);return(r.Places.Count,r.Side,r.Places.Count>0 ? r.Places[0].z : double.NaN);}
+        public static (int Count,int Side,double Along) LayoutCase(Transform t,string kind,int? forced=null,bool hidden=false) {var r=Layout(t,4,WindowShape.For(kind),forced,hidden);return(r.Places.Count,r.Side,r.Places.Count>0 ? r.Places[0].z : double.NaN);}
         public int Side; public object Service=new(); public Action? OnSpawned; public Action<long>? Paid;
         public bool MovedFrom(Transform t)=>false;
         public static int NextSide=-1;
-        public static int? Forced;
-        public static QueueLine Create(string id,Transform t,int limit,object service,WindowShape shape,int? forcedSide=null) {Forced=forcedSide;return new(){Side=NextSide,Service=service};}
+        public static int? Forced; public static bool Hidden;
+        public static QueueLine Create(string id,Transform t,int limit,object service,WindowShape shape,int? forcedSide=null,bool hidden=false) {Forced=forcedSide;Hidden=hidden;return new(){Side=NextSide,Service=service};}
         public static float FlatDistance(Vector3 a,Vector3 b)=>MathF.Sqrt((a.x-b.x)*(a.x-b.x)+(a.z-b.z)*(a.z-b.z));
         public static string? OnStreet(Vector3 p,TrafficLanes lanes)=>null;
         public static bool Accept(Vector3 wanted,bool first,string kind)=>PlaceAt(wanted,WindowShape.For(kind),new(),new(),new(),first).HasValue;
@@ -167,6 +167,9 @@ namespace FoodTrucks {
     partial class CartQueueView {
         static CartQueueView instance=new(); int spawnedTotal; readonly Dictionary<string,QueueLine> lines=new();
         readonly Dictionary<string,(object Service,int Side)> lastSides=new();
+        readonly Dictionary<string,int> statistical=new();
+        public static void Quiet(string id,int side)=>instance.statistical[id]=side;
+        public static void Loud(string id)=>instance.statistical.Remove(id);
         void Retire(string id) {lines.Remove(id);lastSides.Remove(id);} void Relay(QueueLine l)=>lines.Clear();
         public static void Open(VehicleController c) {instance.lines.Clear();instance.EnsureLine(FoodTrucksSession.Vehicle,c);}
         public static void Away()=>instance.lines.Clear();
@@ -260,7 +263,15 @@ class Harness {
         QueueLine.NextSide=0;CartQueueView.Flip(c,-1);
         Check(QueueLine.Forced==-1 && CartQueueView.QueueSide("cart")==-1,"a flipped line with no places still reports the flipped side");
         QueueLine.NextSide=1;CartQueueView.Open(c);
-        Check(QueueLine.Forced==null && CartQueueView.QueueSide("cart")==1,"normal layout chooses its own side");
+        Check(QueueLine.Forced==null && !QueueLine.Hidden && CartQueueView.QueueSide("cart")==1,"normal layout chooses its own side");
+        CartGroundPlacement.AllowedSide=1;
+        Check(QueueLine.LayoutCase(c.transform,"cart").Count==4,"mixed coverage lays out a visible line normally");
+        var quiet=QueueLine.LayoutCase(c.transform,"cart",1,true);
+        Check(quiet.Count==0 && quiet.Side==0,"a player-only stance shows nobody even where NPC ground exists");
+        QueueLine.NextSide=0;CartQueueView.Quiet("cart",-1);CartQueueView.Open(c);
+        Check(QueueLine.Hidden && QueueLine.Forced==-1 && CartQueueView.QueueSide("cart")==-1,"a relaid line stays hidden on the stance's side");
+        CartQueueView.Loud("cart");QueueLine.NextSide=1;CartQueueView.Open(c);
+        Check(!QueueLine.Hidden && QueueLine.Forced==null,"after the stance the normal NPC-safe layout returns");
         Console.WriteLine("PASS: immediate cart displays and anchored first customer");
     }
 }
