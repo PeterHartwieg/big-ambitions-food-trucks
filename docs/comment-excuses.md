@@ -60,7 +60,7 @@ Code comments are banned (see `AGENTS.md`). The comments listed here were kept b
 - `tools/ftlib/shots.py:26` workaround
 - `tools/game-lock.sh:1-2` temporary
 - `tools/mock-bridge:143-144` imperfect-choice
-- `tools/mock-bridge:1855` imperfect-choice
+- `tools/mock-bridge:1877` imperfect-choice
 - `tools/run-remote.sh:30` workaround
 - `tools/tests/crew_probe_shape/Scenarios.cs:68` known-gap
 - `tools/tests/event_locations/Scenarios.cs:235` imperfect-choice
@@ -84,9 +84,9 @@ Code comments are banned (see `AGENTS.md`). The comments listed here were kept b
 - `unity/FoodTrucks/Scripts/BayProps.cs:216-229` workaround
 - `unity/FoodTrucks/Scripts/BizManFleet.cs:749` known-gap
 - `unity/FoodTrucks/Scripts/BizManParts.cs:287-288` workaround
-- `unity/FoodTrucks/Scripts/CartQueueView.cs:799-802` workaround
-- `unity/FoodTrucks/Scripts/CartQueueView.cs:928-930` workaround
-- `unity/FoodTrucks/Scripts/CartQueueView.cs:1026-1029` workaround
+- `unity/FoodTrucks/Scripts/CartQueueView.cs:880-883` workaround
+- `unity/FoodTrucks/Scripts/CartQueueView.cs:1009-1011` workaround
+- `unity/FoodTrucks/Scripts/CartQueueView.cs:1107-1110` workaround
 - `unity/FoodTrucks/Scripts/Catering.cs:455-456` imperfect-choice
 - `unity/FoodTrucks/Scripts/CityLicensing.cs:16-19` workaround
 - `unity/FoodTrucks/Scripts/Commissary.cs:92` workaround

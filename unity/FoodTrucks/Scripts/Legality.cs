@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using FoodTrucks.Core.Commissary;
+using FoodTrucks.Core.Fleet;
 using Helpers;
 using UnityEngine;
 
@@ -67,6 +68,9 @@ namespace FoodTrucks
             var hits = Physics.OverlapSphere(position, radius, LayerHelper.parkingAreaLayerMask, QueryTriggerInteraction.Collide);
             return hits.Any(h => h != null && h.GetComponentInParent<ParkingLaneGenerator>() != null);
         }
+
+        public static bool InParkingArea(Vector3 position) =>
+            Physics.CheckSphere(position, 0.3f, LayerHelper.parkingAreaLayerMask, QueryTriggerInteraction.Collide);
 
         public const float WheelBoxHalfWidth = 0.1f;
         public const float TruckWheelRadius = 0.38f;
@@ -249,6 +253,48 @@ namespace FoodTrucks
                 var t = under.Value.Collider.transform;
                 return new[] { ((double)t.forward.x, (double)t.forward.z), ((double)t.right.x, (double)t.right.z) };
             }
+        }
+
+        private static readonly RaycastHit[] surfaceHits = new RaycastHit[16];
+
+        public static (bool? Road, string? Name, bool SpansRoadside) Surface(Vector3 position)
+        {
+            try
+            {
+                var count = Physics.RaycastNonAlloc(position + Vector3.up * 0.5f, Vector3.down, surfaceHits, 0.5f + (float)StreetSurface.BelowMetres + 0.05f,
+                    ~0, QueryTriggerInteraction.Ignore);
+                if (count >= surfaceHits.Length) return (true, "surface hit buffer full", false);
+                var heights = new List<(double Y, bool Road)>();
+                var found = new List<RaycastHit>();
+                for (var i = 0; i < count; i++)
+                {
+                    var c = surfaceHits[i].collider;
+                    if (c == null || c.GetComponentInParent<UnityEngine.AI.NavMeshAgent>() != null || c.GetComponentInParent<VehicleController>() != null) continue;
+                    heights.Add((surfaceHits[i].point.y, c.gameObject.layer == LayerHelper.RoadsLayerIndex));
+                    found.Add(surfaceHits[i]);
+                }
+                if (!(StreetSurface.SurfaceIndex(position.y, heights, out var top) is { } index)) return default;
+                var hit = found[index];
+                if (!heights[index].Road) return (false, hit.collider.name, false);
+                for (var i = 0; i < found.Count; i++)
+                    if (heights[i].Road && StreetSurface.AtSurface(position.y, top, heights[i].Y) && !SpansRoadside(found[i]))
+                        return (true, found[i].collider.name, false);
+                return (true, hit.collider.name, true);
+            }
+            catch (Exception) { return (true, "unreadable surface", false); }
+        }
+
+        private static bool SpansRoadside(RaycastHit centre)
+        {
+            const float reach = (float)HatchSide.RoadsideMetres;
+            const float tolerance = (float)StreetSurface.AboveMetres;
+            for (var x = -1; x <= 1; x += 2)
+            for (var z = -1; z <= 1; z += 2)
+            {
+                var origin = centre.point + new Vector3(x * reach, tolerance, z * reach);
+                if (!centre.collider.Raycast(new Ray(origin, Vector3.down), out _, 2 * tolerance)) return false;
+            }
+            return true;
         }
 
         public static bool RoadBelow(Vector3 position)

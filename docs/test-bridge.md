@@ -291,7 +291,7 @@ Named poses never start inside geometry: a sphere sweep from the subject pulls t
   "money": 8164.0,
   "player": { "x": 0, "y": 0, "z": 0, "heading": 0, "in_vehicle": null, "at_hatch": null, "carrying": null, "activity": "on_foot",
               "clock_held_by": null, "needs": { "energy": 82.5, "hunger": 74.0, "happiness": 80.0, "happiness_modifiers": [], "warnings": [] },
-              "hands": null, "handtruck": null, "work": null, "inside": null, "homes": [], "riding": false },
+              "hands": null, "handtruck": null, "work": null, "work_window": null, "inside": null, "homes": [], "riding": false },
   "job": null,
   "licence": { "until_day": 60, "permits": 2, "course_done": true, "todos": [] },
   "vehicles": [ { "id": "...", "kind": "truck", "name": "Food truck", "x": 0, "y": 0, "z": 0, "heading": 0,
@@ -361,6 +361,8 @@ Pending native checks are listed in [CHECKS.md](../CHECKS.md).
 ## Serving work controls
 
 `player.work` is null off the serving panel, else `{ vehicle, minutes, fast_forward, time_skip, stock_read_only }`. After `open`, wait for the matching `player.work.vehicle` and activity; commands refuse while the panel is starting. `fast_forward` is the panel's native toggle. `skip_work` sets the work slider to whole minutes (5 to 720) and presses the time skip; poll `time_skip` or `player.work`, because sell-out, closure, exhaustion or Cancel can end it early. `stop_work` ends the window's activity; `work_window` returns to an open cart's stance; a truck uses `back_to_hatch`. `skip_work` never turns on `keep_needs`.
+
+`work_window` presses the cart's Work the window button even when the game would refuse, so the refusal notice can be checked. Its `done` is true only while the player holds the stance at that cart; otherwise `why` is the attempt's outcome. The work panel opens a frame later, so poll `player.work` for the cart, never `done` alone. `player.work_window` is null until the first attempt, else the last attempt (button, bridge or Open for business): `{ vehicle, outcome, notice_key, notice, ground, side, flipped, at_window }`. `outcome` is `pending`, `placed`, `working`, `stale_click`, `player_busy`, `no_energy`, `no_safe_spot`, `unreachable`, `move_failed` or `work_not_started`; `placed` lasts until the native work activity reaches Running, and a startup interrupted before then (energy, another panel, the stance lost) ends as `no_energy` or `work_not_started`; each refusal shows exactly one notice (`notice_key` `notificationui_notification_insufficient_energy` for zero energy). `ground` is `pedestrian` (NPC NavMesh under the spot) or `player_only` (safe pavement without NPC NavMesh: sales run with no visible queue); `side` is the queue side and `flipped` is true when the queue moved so the player fits.
 
 ## Building entry and carried bags
 

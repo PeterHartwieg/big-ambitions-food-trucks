@@ -27,6 +27,7 @@ class CartWindowAlignmentTests(unittest.TestCase):
         reject = block(source, 'private sealed class Rejections')
         layout = block(source, 'private static (List<Vector3> Places,')
         ensure = block(source, 'private QueueLine EnsureLine(')
+        create = block(source, 'private QueueLine CreateLine(')
         side = block(source, 'public static int? QueueSide(')
         with tempfile.TemporaryDirectory(prefix='ft-cart-alignment-') as folder:
             root = Path(folder)
@@ -37,7 +38,7 @@ class CartWindowAlignmentTests(unittest.TestCase):
 <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net{major}.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><NuGetAudit>false</NuGetAudit></PropertyGroup>
 <ItemGroup>{items}</ItemGroup></Project>''')
             methods = ('\nnamespace FoodTrucks {\n' + shape + '\npartial class QueueLine {\n' + place + '\n' + reject + '\n' + layout +
-                       '\n}\npartial class CartQueueView {\n' + side + '\n' + ensure + '\n}\n}\n')
+                       '\n}\npartial class CartQueueView {\n' + side + '\n' + ensure + '\n' + create + '\n}\n}\n')
             (root / 'Program.cs').write_text(HARNESS + methods)
             built = subprocess.run(['dotnet', 'build', str(root / 'Harness.csproj'), '--nologo', '-v:q', '-m:1',
                                     '-nr:false', '-p:UseSharedCompilation=false'], capture_output=True, text=True, timeout=120)
@@ -138,7 +139,7 @@ namespace FoodTrucks {
     public static class CargoLimit { public static object Lines(VehicleInstance v)=>new(); }
     public class Bundle { public T? LoadAsset<T>(string p) where T:class=>new GameObject(p) as T; }
     public static class FoodTrucksMod { public const string CartTypeName="cart",TruckTypeName="truck"; public static Bundle? Bundle=new(); public static string? KindOf(string? k)=>k; }
-    public static class CartSelling { public static bool PlayerAtServingSpot(string id)=>false; public static void Paid(string id,long c) {} }
+    public static class CartSelling { public static int? Held; public static int? ServingSide(string id)=>id=="cart" ? Held : null; public static bool PlayerAtServingSpot(string id)=>false; public static void Paid(string id,long c) {} }
     public static class Log { public static void Info(string s){} public static void Error(string s)=>throw new Exception(s); }
     public class TrafficLanes {public static TrafficLanes Near(Vector3 p,float r)=>new();}
     public static class QueuePerson {public static NavMeshQueryFilter PedestrianFilter=>new();}
@@ -153,11 +154,12 @@ namespace FoodTrucks {
         static bool CrossesRoad(Vector3 a,Vector3 b,TrafficLanes l,out string s){s="";return false;}
         static Vector3? WayIn(Vector3 p,Vector3 w,NavMeshQueryFilter f,TrafficLanes l,NavMeshPath path,Rejections r)=>p;
         static string Geometry(List<Vector3> p,Transform t,Vector3 v,WindowShape s)=>"checked";
-        public static (int Count,int Side,double Along) LayoutCase(Transform t,string kind) {var r=Layout(t,4,WindowShape.For(kind));return(r.Places.Count,r.Side,r.Places.Count>0 ? r.Places[0].z : double.NaN);}
+        public static (int Count,int Side,double Along) LayoutCase(Transform t,string kind,int? forced=null,bool hidden=false) {var r=Layout(t,4,WindowShape.For(kind),forced,hidden);return(r.Places.Count,r.Side,r.Places.Count>0 ? r.Places[0].z : double.NaN);}
         public int Side; public object Service=new(); public Action? OnSpawned; public Action<long>? Paid;
         public bool MovedFrom(Transform t)=>false;
         public static int NextSide=-1;
-        public static QueueLine Create(string id,Transform t,int limit,object service,WindowShape shape)=>new(){Side=NextSide,Service=service};
+        public static int? Forced; public static bool Hidden;
+        public static QueueLine Create(string id,Transform t,int limit,object service,WindowShape shape,int? forcedSide=null,bool hidden=false) {Forced=forcedSide;Hidden=hidden;return new(){Side=NextSide,Service=service};}
         public static float FlatDistance(Vector3 a,Vector3 b)=>MathF.Sqrt((a.x-b.x)*(a.x-b.x)+(a.z-b.z)*(a.z-b.z));
         public static string? OnStreet(Vector3 p,TrafficLanes lanes)=>null;
         public static bool Accept(Vector3 wanted,bool first,string kind)=>PlaceAt(wanted,WindowShape.For(kind),new(),new(),new(),first).HasValue;
@@ -165,9 +167,13 @@ namespace FoodTrucks {
     partial class CartQueueView {
         static CartQueueView instance=new(); int spawnedTotal; readonly Dictionary<string,QueueLine> lines=new();
         readonly Dictionary<string,(object Service,int Side)> lastSides=new();
+        readonly Dictionary<string,int> statistical=new();
+        public static void Quiet(string id,int side)=>instance.statistical[id]=side;
+        public static void Loud(string id)=>instance.statistical.Remove(id);
         void Retire(string id) {lines.Remove(id);lastSides.Remove(id);} void Relay(QueueLine l)=>lines.Clear();
         public static void Open(VehicleController c) {instance.lines.Clear();instance.EnsureLine(FoodTrucksSession.Vehicle,c);}
         public static void Away()=>instance.lines.Clear();
+        public static void Flip(VehicleController c,int side) {instance.lines.Clear();instance.CreateLine(FoodTrucksSession.Vehicle,c,side);}
     }
 }
 class Harness {
@@ -193,6 +199,14 @@ class Harness {
         Check(CartQueueView.QueueSide("cart")==null,"new opening does not inherit an old queue side");
         QueueLine.NextSide=1;CartQueueView.Open(c);
         Check(reg.localPosition.x==.29f && cooler.localPosition.x==-.443f,"immediate relayout to right");
+        CartQueueView.Flip(c,-1);
+        CartSelling.Held=-1;
+        CartQueueView.Away();
+        CartQueueView.Open(c);
+        Check(QueueLine.Forced==-1 && !QueueLine.Hidden,"work skip rebuild holds the flipped visible queue");
+        CartSelling.Held=null;
+        CartQueueView.Open(c);
+        Check(QueueLine.Forced==null,"release allows either queue side again");
         FoodTrucksSession.Vehicle.IsOpen=false;Time.unscaledTime=2;Invoke(display,"Update");
         Check(reg.localPosition.x==.29f,"closed right");
         // Exercise actual VehicleDisplays rotations for every prefab, both queue sides, every integer degree.
@@ -249,6 +263,23 @@ class Harness {
             Check(result.Side==allowedSide,"queue chooses side with safe server ground");
         }
         Check(QueueLine.LayoutCase(c.transform,"truck").Count>0,"truck layout ignores cart server restriction");
+        foreach(var forced in new[]{1,-1}) {
+            CartGroundPlacement.AllowedSide=-forced;
+            var flipped=QueueLine.LayoutCase(c.transform,"cart",forced);
+            Check(flipped.Count==4 && flipped.Side==forced,"a flip lays the line out on the player's chosen side without the NPC counter check");
+        }
+        QueueLine.NextSide=0;CartQueueView.Flip(c,-1);
+        Check(QueueLine.Forced==-1 && CartQueueView.QueueSide("cart")==-1,"a flipped line with no places still reports the flipped side");
+        QueueLine.NextSide=1;CartQueueView.Open(c);
+        Check(QueueLine.Forced==null && !QueueLine.Hidden && CartQueueView.QueueSide("cart")==1,"normal layout chooses its own side");
+        CartGroundPlacement.AllowedSide=1;
+        Check(QueueLine.LayoutCase(c.transform,"cart").Count==4,"mixed coverage lays out a visible line normally");
+        var quiet=QueueLine.LayoutCase(c.transform,"cart",1,true);
+        Check(quiet.Count==0 && quiet.Side==0,"a player-only stance shows nobody even where NPC ground exists");
+        QueueLine.NextSide=0;CartQueueView.Quiet("cart",-1);CartQueueView.Open(c);
+        Check(QueueLine.Hidden && QueueLine.Forced==-1 && CartQueueView.QueueSide("cart")==-1,"a relaid line stays hidden on the stance's side");
+        CartQueueView.Loud("cart");QueueLine.NextSide=1;CartQueueView.Open(c);
+        Check(!QueueLine.Hidden && QueueLine.Forced==null,"after the stance the normal NPC-safe layout returns");
         Console.WriteLine("PASS: immediate cart displays and anchored first customer");
     }
 }

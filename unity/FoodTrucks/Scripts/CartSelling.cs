@@ -182,7 +182,18 @@ namespace FoodTrucks
 
         internal static void WorkCart(VehicleController controller)
         {
-            if (CanWorkCart(controller.vehicleInstance)) instance!.cartServing.Open(controller);
+            var cart = controller.vehicleInstance;
+            if (instance == null || cart == null) return;
+            if (CanWorkCart(cart))
+            {
+                instance.cartServing.Open(controller);
+                return;
+            }
+            var open = CartDemand.KindOf(cart) == "cart" && StreetSales.Find(FoodTrucksSession.CurrentState, cart.id)?.IsOpen == true;
+            var why = WorkWindow.Before(open, instance.cartServing.PlayerAt(cart.id), false, SaveGameManager.Current?.Energy ?? 0f);
+            instance.cartServing.Refuse(cart.id, why, open
+                ? $"open, at its window {instance.cartServing.PlayerAt(cart.id)}, panel open {PlayerActivity.PlayerActivityUI.IsPanelOpen}, in vehicle {SaveGameManager.Current?.ActiveVehicleId ?? "none"}, skipping {Skipping}"
+                : "the cart is no longer open");
         }
 
         private void Open(VehicleController controller)
@@ -272,9 +283,7 @@ namespace FoodTrucks
             var serving = HireCrew.Serving(vehicle, HireCrew.Now());
             Log.Info($"Open: {kind} {cart.id} opened by the player with {plan.StockUnits} items; serving: {(serving.Count == 0 ? "the player" : HireCrew.Names(serving))}.");
             if (pitch != null) Say(pitch.Value.Key, kind, pitch.Value.Data);
-            cartServing.Release("another window opened");
-            if (kind == "truck") TruckWindow.EnterFromOutside(controller);
-            else cartServing.Open(controller);
+            cartServing.OpenedByPlayer(controller, kind);
         }
 
         internal static string? PitchProblem(VehicleInstance cart, VehicleController? controller)
@@ -1142,6 +1151,8 @@ namespace FoodTrucks
         }
 
         internal static bool PlayerServesNow(VehicleInstance cart) => PlayerIsAtCart(cart);
+
+        internal static int? ServingSide(string id) => instance?.cartServing.ServingSide(id);
 
         internal static bool PlayerAtServingSpot(string id) => instance != null && instance.cartServing.PlayerAt(id);
 

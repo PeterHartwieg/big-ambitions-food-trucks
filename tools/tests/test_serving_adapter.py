@@ -15,7 +15,8 @@ class ServingAdapterTests(unittest.TestCase):
         cls.addClassCleanup(directory.cleanup)
         folder = Path(directory.name)
         major = subprocess.check_output(['dotnet', '--version'], text=True).split('.')[0]
-        files = [ROOT / 'unity/FoodTrucks/Scripts/ServingWork.cs', ROOT / 'Core/Fleet/ServingTime.cs']
+        files = [ROOT / 'unity/FoodTrucks/Scripts/ServingWork.cs', ROOT / 'Core/Fleet/ServingTime.cs',
+                 ROOT / 'Core/Fleet/WorkWindow.cs', ROOT / 'Core/Fleet/HatchSide.cs', ROOT / 'Core/Fleet/CartStance.cs']
         includes = ''.join(f'<Compile Include="{escape(str(p))}" />' for p in files)
         (folder / 'Harness.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
 <OutputType>Exe</OutputType><TargetFramework>net{major}.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings>
@@ -78,6 +79,12 @@ class ServingAdapterTests(unittest.TestCase):
                 with self.subTest(kind=kind, manager=manager):
                     self.run_case('quit', kind, manager)
 
+    def test_cart_work_startup_failures_clear_the_stance_and_allow_a_retry(self):
+        for case in ('energy-before-panel', 'energy-before-running', 'energy-while-working', 'panel-refusal', 'start-exception',
+                     'show-exception', 'competing-panel', 'stance-lost-before-show', 'stance-lost-before-running', 'native-cancel'):
+            with self.subTest(case=case):
+                self.run_case('startup', case)
+
     def test_normal_endings_close_the_stock_panel_once(self):
         for kind, how in (('cart', 'finish'), ('cart', 'walk'), ('cart', 'reset'), ('truck', 'finish'), ('truck', 'reset')):
             with self.subTest(kind=kind, how=how):
@@ -110,6 +117,7 @@ class Harness {
             case "update": UpdateFailure(); break;
             case "quit": Quit(args[1],args[2]); break;
             case "normal": Normal(args[1],args[2]); break;
+            case "startup": Startup(args[1]); break;
             default: throw new Exception("unknown scenario");
         }
         Console.WriteLine("PASS: "+string.Join(" ",args));
@@ -182,6 +190,59 @@ class Harness {
         Check(game.selectedVehicle==null,"native Toggle(false) ran to its end");
         Check(Log.Errors.Count==0,"normal endings log no errors: "+string.Join("; ",Log.Errors));
         ServingWork.Reset(); Check(panel.Toggles==1,"a later reset does not toggle again");
+    }
+    static void ToRunning(CartServing stance) {
+        var before=stance.Starts; ServingWork.UpdateCart(stance);
+        Check(stance.Starts==before && stance.Pending,"startup is not reported before the native activity runs");
+        ServingWork.Current!.ChangeState(PlayerActivityState.Running);
+        ServingWork.UpdateCart(stance);
+    }
+    static void Startup(string how) {
+        var stance=new CartServing { VehicleId="cart", Pending=true };
+        var ui=InstanceBehavior<UI.UIs>.Instance;
+        var thrown=false;
+        switch(how) {
+            case "energy-before-panel": SaveGameManager.Current.Energy=0; break;
+            case "energy-before-running": ServingWork.UpdateCart(stance); SaveGameManager.Current.Energy=0; break;
+            case "energy-while-working":
+                ToRunning(stance);
+                Check(stance.Starts==1 && !stance.Pending && ServingWork.VehicleId=="cart","work reported once it runs");
+                SaveGameManager.Current.Energy=0; break;
+            case "panel-refusal": PlayerActivityUI.RefuseShow=true; break;
+            case "start-exception": Helpers.PrefabHelper.Missing=true; break;
+            case "show-exception": PlayerActivityUI.ThrowOnShow=true; break;
+            case "competing-panel":
+                PlayerActivityUI.IsPanelOpen=true; ui.playerActivityUI.GetCurrentActivity=new TestHatchActivity("other"); break;
+            case "stance-lost-before-show": stance.VehicleId=null; break;
+            case "stance-lost-before-running": ServingWork.UpdateCart(stance); stance.VehicleId=null; break;
+            case "native-cancel":
+                ServingWork.UpdateCart(stance); UnityEngine.Time.frameCount+=2; ServingWork.UpdateCart(stance);
+                Check(ServingWork.Current!.GetState()==PlayerActivityState.MovingTowardsActivity,"native startup advanced");
+                ServingWork.Current!.ChangeState(PlayerActivityState.NotStarted); break;
+        }
+        try { ServingWork.UpdateCart(stance); }
+        catch(Exception ex) { thrown=true; Check(how=="show-exception" && ex.Message=="work UI failed","only a native Show failure propagates to LateUpdate's log"); }
+        Check(thrown==(how=="show-exception"),"Show failure rethrown");
+        var expected=how switch {
+            "energy-before-panel" or "energy-before-running"=>new[]{FoodTrucks.Core.Fleet.WorkWindowRefusal.NoEnergy},
+            "energy-while-working"=>new FoodTrucks.Core.Fleet.WorkWindowRefusal[0],
+            _=>new[]{FoodTrucks.Core.Fleet.WorkWindowRefusal.WorkNotStarted} };
+        Check(stance.Failures.SequenceEqual(expected),"startup failure reported once: "+how+" got "+string.Join(",",stance.Failures));
+        Check(stance.VehicleId==null && !stance.Pending,"attempted stance cleared and attempt finalized: "+how);
+        Check(stance.Starts==(how=="energy-while-working" ? 1 : 0),"an interrupted startup is never reported as working: "+how);
+        Released(); Check(Helpers.EnergyHelper.Work==null,"no work energy spender left: "+how);
+        Check(how!="energy-before-panel" || ui.playerActivityUI.GetCurrentActivity==null,"no panel at zero energy");
+        Check(how!="start-exception" || (Log.Errors.Count==1 && Log.Errors[0].StartsWith("Serving work:")),"startup exception logged: "+string.Join("; ",Log.Errors));
+        ServingWork.UpdateCart(stance);
+        Check(stance.Failures.Count==expected.Length,"nothing more happens without a stance: "+how);
+        SaveGameManager.Current.Energy=100; PlayerActivityUI.RefuseShow=false; PlayerActivityUI.ThrowOnShow=false;
+        Helpers.PrefabHelper.Missing=false; PlayerActivityUI.IsPanelOpen=false; ui.playerActivityUI.GetCurrentActivity=null;
+        stance.VehicleId="cart"; stance.Pending=true; ToRunning(stance);
+        Check(ServingWork.VehicleId=="cart" && stance.Starts==(how=="energy-while-working" ? 2 : 1) && !stance.Pending,"a retry after cleanup starts work: "+how);
+        ServingWork.UpdateCart(stance);
+        Check(stance.Starts==(how=="energy-while-working" ? 2 : 1),"running work is reported once: "+how);
+        Check(stance.Failures.Count==expected.Length,"a successful retry adds no failure: "+how);
+        ServingWork.Current!.Finish(); Released();
     }
     static void Failures() {
         var activity=Open(); var ui=InstanceBehavior<UI.UIs>.Instance;
@@ -331,7 +392,7 @@ public static class TimeHelper { public static BigAmbitions.DayNightCycle.Timest
 namespace BigAmbitions.DayNightCycle { public class Timestamp { public int Minutes; public Timestamp AddMinutes(int m) { Minutes+=m; return this; } } }
 namespace BigAmbitions.InputSystem { public static class InputActionHelper { public static void Reset(PlayerAction a){} } }
 namespace Helpers {
-    public static class PrefabHelper { public static object LoadItemControllerFromPrefab(string id)=>new EmployeeStationController(); }
+    public static class PrefabHelper { public static bool Missing; public static object? LoadItemControllerFromPrefab(string id)=>Missing ? null : new EmployeeStationController(); }
     public static class EnergyHelper {
         public static EnergyConsumption? Work; public static bool ThrowOnRemove;
         public static void RemoveEnergySpender(string key) { if(key=="work") { Work=null; if(ThrowOnRemove) throw new Exception("energy removal failed"); } }
@@ -410,9 +471,9 @@ namespace PlayerActivity {
     public enum PlayerActivityState { NotStarted,MovingTowardsActivity,Started,Running,Finished }
     public interface IPlayerActivity { PlayerActivityState GetState(); void Finish(); }
     public class PlayerActivityUI {
-        public static bool IsPanelOpen,ThrowOnShow; public IPlayerActivity? GetCurrentActivity;
+        public static bool IsPanelOpen,ThrowOnShow,RefuseShow; public IPlayerActivity? GetCurrentActivity;
         private Toggle fastForwardToggle=new(); public Toggle NativeToggle=>fastForwardToggle;
-        public static void Show(IPlayerActivity a) { if(ThrowOnShow) throw new Exception("work UI failed"); IsPanelOpen=true; InstanceBehavior<UI.UIs>.Instance.playerActivityUI.GetCurrentActivity=a; }
+        public static void Show(IPlayerActivity a) { if(ThrowOnShow) throw new Exception("work UI failed"); if(RefuseShow) return; IsPanelOpen=true; InstanceBehavior<UI.UIs>.Instance.playerActivityUI.GetCurrentActivity=a; }
         public void ChangeSliderValue(float amount,bool exactMinutes) { var a=(ServingActivity)GetCurrentActivity!; a.OnSliderValueChanged((int)(a.GetCurrentSliderValue()+amount)); }
         public void ForceTimeMachine() {
             var machine=InstanceBehavior<UI.UIs>.Instance.timeMachine;
@@ -427,7 +488,12 @@ namespace FoodTrucks.Core.Saves {
     public static class StreetSales { public static VehicleState Vehicle=new(); public static VehicleState Find(object state,string id)=>Vehicle; }
 }
 namespace FoodTrucks {
-    public class CartServing { public string? VehicleId; public bool PlayerAt(string id)=>VehicleId==id; public void Release(string why)=>VehicleId=null; public void LateUpdate(){} }
+    public class CartServing {
+        public string? VehicleId; public int Starts; public bool Pending; public List<FoodTrucks.Core.Fleet.WorkWindowRefusal> Failures=new();
+        public bool PlayerAt(string id)=>VehicleId==id; public void Release(string why)=>VehicleId=null; public void LateUpdate(){}
+        public void Started() { Starts++; Pending=false; }
+        public void StartFailed(FoodTrucks.Core.Fleet.WorkWindowRefusal why) { Failures.Add(why); VehicleId=null; Pending=false; }
+    }
     public static class FoodTrucksSession { public static object CurrentState=new(); }
     public static class Log { public static List<string> Errors=new(); public static void Error(string text)=>Errors.Add(text); public static void Error(Exception ex)=>Error(ex.ToString()); }
     public static class CartButton { public static void Hide(){} public static void OnSetVehicle(UI.ItemPanel.ItemPanelUI p,VehicleController v){} }

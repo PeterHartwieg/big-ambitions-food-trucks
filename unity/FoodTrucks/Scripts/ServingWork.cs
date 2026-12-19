@@ -36,15 +36,41 @@ namespace FoodTrucks
         internal static void UpdateCart(CartServing stance)
         {
             if (active is CartWorkActivity cart && (!stance.PlayerAt(cart.VehicleId) || Current != cart || SaveGameManager.Current.Energy <= 0))
-                cart.Finish();
-            if (active == null && stance.VehicleId is { } id && !PlayerActivityUI.IsPanelOpen && !CartSelling.Skipping && SaveGameManager.Current.Energy > 0)
             {
+                var interrupted = stance.Pending && cart.GetState() != PlayerActivityState.Running;
+                var why = WorkWindow.AtStart(SaveGameManager.Current.Energy, true, false);
+                cart.Finish();
+                if (interrupted) stance.StartFailed(why);
+            }
+            if (stance.Pending && active == null && (stance.VehicleId == null || PlayerActivityUI.IsPanelOpen || CartSelling.Skipping))
+            {
+                stance.StartFailed(WorkWindow.AtStart(SaveGameManager.Current.Energy, true, false));
+                return;
+            }
+            if (active == null && stance.VehicleId is { } id && !PlayerActivityUI.IsPanelOpen && !CartSelling.Skipping)
+            {
+                if (WorkWindow.AtStart(SaveGameManager.Current.Energy, true, true) == WorkWindowRefusal.NoEnergy)
+                {
+                    stance.StartFailed(WorkWindowRefusal.NoEnergy);
+                    return;
+                }
                 var activity = new CartWorkActivity(id, () => stance.Release("stopped working"));
-                PlayerActivityUI.Show(activity);
+                try { PlayerActivityUI.Show(activity); }
+                catch (Exception)
+                {
+                    stance.StartFailed(WorkWindowRefusal.WorkNotStarted);
+                    throw;
+                }
                 if (Panel?.GetCurrentActivity == activity) Start(activity);
+                if (active != activity)
+                {
+                    stance.StartFailed(WorkWindowRefusal.WorkNotStarted);
+                    return;
+                }
             }
             if (active is CartWorkActivity starting)
             {
+                if (stance.Pending && starting.GetState() == PlayerActivityState.Running) stance.Started();
                 starting.Advance();
                 starting.ClearKeys();
             }

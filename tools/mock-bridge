@@ -194,6 +194,7 @@ class Mock:
         self.absolute = 420
         self.work = None
         self.work_goal = None
+        self.work_window = None
         self.time_skip = False
         self.until = None
         self.dialog = 'closed'
@@ -952,6 +953,7 @@ class Mock:
             player=result['player']
             player['activity']='driving' if player['in_vehicle'] and self.vehicle(player['in_vehicle'])['kind']=='truck' else 'pushing' if player['in_vehicle'] else 'starting' if self.activity_starting else 'at_hatch' if player['at_hatch'] else 'walking' if self.walks else 'on_foot'
             player['work']=copy.deepcopy(self.work)
+            player['work_window']=dict(self.work_window,at_window=bool(self.work and self.work['vehicle']==self.work_window['vehicle'])) if self.work_window else None
             player['clock_held_by']=self.clock_held_by()
             player.update(hands=copy.deepcopy(self.life['hands']),inside=self.life['inside'],homes=list(self.life['homes']),riding=False)
             pushing=next((t for t in self.life['handtrucks'] if t['id']==player['in_vehicle']),None)
@@ -1385,8 +1387,28 @@ class Mock:
             self.state['player'].update(x=point[0], y=point[1], z=point[2], heading=facing)
             self.start_work(v)
             self.event(f"Cart serving: {v['id']}: player placed {placement} at {point}; pedestrian ground, off street, complete player path (mock).")
+            self.work_window={'vehicle':v['id'],'outcome':'working','notice_key':None,'notice':None,'ground':'pedestrian','side':'left' if side<0 else 'right','flipped':False}
             return
         self.event(f"Cart serving: {v['id']}: no safe reachable serving point behind the counter; player left where they stand.")
+        self.refuse_work_window(v,'no_safe_spot')
+
+    WORK_WINDOW_NOTICES={'stale_click':'foodtrucks:notification_work_window_stale','player_busy':'foodtrucks:notification_work_window_busy',
+        'no_energy':'notificationui_notification_insufficient_energy','no_safe_spot':'foodtrucks:notification_work_window_no_spot',
+        'unreachable':'foodtrucks:notification_work_window_unreachable','move_failed':'foodtrucks:notification_work_window_move_failed',
+        'work_not_started':'foodtrucks:notification_work_window_not_started'}
+
+    def refuse_work_window(self, v, why):
+        key=self.WORK_WINDOW_NOTICES[why]
+        text=LOCALE.get(key,'Not enough energy.' if why=='no_energy' else key)
+        self.event(text,'notice')
+        self.work_window={'vehicle':v['id'],'outcome':why,'notice_key':key,'notice':text,'ground':None,'side':None,'flipped':False}
+
+    def try_work_window(self, v):
+        player=self.state['player']
+        if not v['open'] or (self.work and self.work['vehicle']==v['id']): return self.refuse_work_window(v,'stale_click')
+        if player['in_vehicle'] or player['at_hatch'] or self.work or self.time_skip: return self.refuse_work_window(v,'player_busy')
+        if player['needs']['energy']<=0: return self.refuse_work_window(v,'no_energy')
+        self.place_cart_server(v)
 
     def start_work(self, v):
         self.finish_work()
@@ -1461,9 +1483,9 @@ class Mock:
                     self.place_cart_server(v)
                     v['serving'] = self.serving(v)
         elif op=='work_window':
-            if v['kind']!='cart' or not v['open'] or player['in_vehicle'] or self.work:
-                raise ValueError('Work the window needs an open cart and the player free on foot.')
-            self.place_cart_server(v)
+            if v['kind']!='cart': raise ValueError("Work the window is a cart's button; a truck uses back_to_hatch.")
+            self.try_work_window(v)
+            if not (self.work and self.work['vehicle']==v['id']): why=self.work_window['outcome']
         elif op=='back_to_hatch':
             if v['kind']!='truck' or not v['open'] or player['in_vehicle'] or player['carrying'] or player['at_hatch'] or self.walks:
                 raise ValueError("Back to the hatch isn't offered now: it needs an open truck and the player on foot, empty-handed and not at a hatch.")

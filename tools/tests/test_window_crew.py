@@ -7,7 +7,8 @@ from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ['unity/FoodTrucks/Scripts/WindowCrew.cs', 'unity/FoodTrucks/Scripts/CartStanceWorld.cs',
-           'Core/Fleet/CartStance.cs', 'Core/Fleet/WindowPlaces.cs', 'unity/FoodTrucks/Scripts/CartGroundPlacement.cs']
+           'Core/Fleet/CartStance.cs', 'Core/Fleet/WindowPlaces.cs', 'unity/FoodTrucks/Scripts/CartGroundPlacement.cs',
+           'Core/Fleet/WorkWindow.cs', 'Core/Fleet/HatchSide.cs']
 
 
 class WindowCrewTests(unittest.TestCase):
@@ -79,7 +80,7 @@ namespace UnityEngine {
 }
 namespace UnityEngine.AI {
     public struct NavMeshQueryFilter { public int agentTypeID, areaMask; }
-    public struct NavMeshHit { public Vector3 position; }
+    public struct NavMeshHit { public Vector3 position; public float distance; }
     public class NavMeshAgent { public float radius=.3f; }
     public static class NavMesh {
         public static Func<Vector3,float,Vector3?> Ground=(p,r)=>p;
@@ -88,6 +89,7 @@ namespace UnityEngine.AI {
             if(filter.agentTypeID!=0 || filter.areaMask!=-1) throw new Exception("crew must use NPC mesh");
             Samples++; var result=Ground(p,radius); hit=new() { position=result??default }; return result.HasValue;
         }
+        public static bool FindClosestEdge(Vector3 p,out NavMeshHit hit,NavMeshQueryFilter filter) => throw new Exception("crew never stand on player-only ground");
     }
 }
 namespace Extensions { public static class NavMeshHelper {
@@ -118,10 +120,10 @@ namespace Helpers {
     public static class PlayerHelper { public static Vector3 Position; public static Vector3 GetPosition() => Position; }
 }
 namespace FoodTrucks {
-    public class TrafficLanes { public static TrafficLanes Near(Vector3 p,float radius)=>new(); }
+    public class TrafficLanes { public bool Unavailable; public static TrafficLanes Near(Vector3 p,float radius)=>new(); }
     public static class QueueLine {
         public static Func<Vector3,string?> Street=p=>null;
-        public static string? OnStreet(Vector3 p,TrafficLanes lanes)=>Street(p);
+        public static string? OnStreet(Vector3 p,TrafficLanes lanes,out string? detail,out bool hasSurface) { hasSurface=true; detail=null; return Street(p); }
     }
     public static class HireCrew { public static string Name(EmployeeInstance e) => e.id; }
     public static class TruckWindow { public static bool Player; public static bool PlayerAt(string id) => Player; }

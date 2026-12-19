@@ -28,6 +28,7 @@ namespace FoodTrucks
         private readonly Dictionary<string, QueueLine> lines = new Dictionary<string, QueueLine>();
         private readonly Dictionary<string, (ServiceState Service, int Side)> lastSides = new Dictionary<string, (ServiceState, int)>();
         private readonly List<QueueLine> departing = new List<QueueLine>();
+        private readonly Dictionary<string, int> statistical = new Dictionary<string, int>();
         private float nextCheck;
         private int spawnedTotal;
         private int mostAtOnce;
@@ -49,6 +50,7 @@ namespace FoodTrucks
         {
             SceneManager.activeSceneChanged -= OnSceneChanged;
             RemoveAll("view disabled");
+            statistical.Clear();
             if (instance == this) instance = null;
             if (spawnedTotal > 0) Log.Info($"Queue view: {spawnedTotal} people shown this session, {mostAtOnce} at most at once.");
         }
@@ -91,6 +93,57 @@ namespace FoodTrucks
             var line = self.EnsureLine(vehicle, controller);
             var side = QueueSide(vehicle.VehicleId);
             return side.HasValue ? (side.Value, line.WindowPlace) : ((int, Vector3?)?)null;
+        }
+
+        internal static (int Side, Vector3? Window)? FlipServing(VehicleController controller, int side)
+        {
+            var self = instance;
+            var vehicle = StreetSales.Find(FoodTrucksSession.CurrentState, controller.vehicleInstance.id);
+            if (self == null || !self.enabled || Suspended || vehicle?.IsOpen != true || vehicle.Service == null ||
+                DemandData.Rules == null) return null;
+            if (self.lines.TryGetValue(vehicle.VehicleId, out var old))
+            {
+                Log.Info($"Queue view: cart {vehicle.VehicleId}: the player only fits behind the other side; laying the line out on the {(side > 0 ? "right" : "left")}.");
+                old.Destroy("serving side flipped");
+                WindowCrew.Remove(vehicle.VehicleId);
+                self.lines.Remove(vehicle.VehicleId);
+            }
+            var line = self.CreateLine(vehicle, controller, CartStance.Side(side));
+            return (CartStance.Side(side), line.WindowPlace);
+        }
+
+        internal static (int Side, Vector3? Window)? Statistical(VehicleController controller, int side)
+        {
+            var self = instance;
+            var vehicle = StreetSales.Find(FoodTrucksSession.CurrentState, controller.vehicleInstance.id);
+            if (self == null || !self.enabled || Suspended || vehicle?.IsOpen != true || vehicle.Service == null ||
+                DemandData.Rules == null) return null;
+            self.statistical[vehicle.VehicleId] = CartStance.Side(side);
+            if (self.lines.TryGetValue(vehicle.VehicleId, out var old))
+            {
+                old.Destroy("player-only stance");
+                WindowCrew.Remove(vehicle.VehicleId);
+                self.lines.Remove(vehicle.VehicleId);
+            }
+            Log.Info($"Queue view: cart {vehicle.VehicleId}: the player stands on player-only ground; customers stay statistical, queue side {(side > 0 ? "right" : "left")} kept for the counter.");
+            self.CreateLine(vehicle, controller, CartStance.Side(side));
+            return (CartStance.Side(side), null);
+        }
+
+        internal static void Visible(string vehicleId, bool releaseForced = false)
+        {
+            var self = instance;
+            if (self == null) return;
+            self.lines.TryGetValue(vehicleId, out var line);
+            if (!self.statistical.Remove(vehicleId) && (line == null || (line.HasPlaces && !(releaseForced && line.IsForced)))) return;
+            if (line != null)
+            {
+                line.Destroy("serving layout released");
+                WindowCrew.Remove(vehicleId);
+                self.lines.Remove(vehicleId);
+            }
+            self.nextCheck = 0f;
+            VehicleDisplays.QueueChanged();
         }
 
         public static IReadOnlyList<Vector3>? PlacesOf(string vehicleId) =>
@@ -233,15 +286,23 @@ namespace FoodTrucks
                 }
                 else Retire(vehicle.VehicleId);
             }
+            return CreateLine(vehicle, controller, null);
+        }
+
+        private QueueLine CreateLine(VehicleState vehicle, VehicleController controller, int? forcedSide)
+        {
             var rules = DemandData.Rules!;
             var kind = FoodTrucksMod.KindOf(controller.vehicleInstance?.vehicleTypeName) ?? "cart";
             var limit = rules.Service.QueueLimit(kind, rules.Queue.MaxQueue);
-            var line = QueueLine.Create(vehicle.VehicleId, controller.transform, limit, vehicle.Service!, WindowShape.For(kind));
+            var hidden = statistical.TryGetValue(vehicle.VehicleId, out var quiet);
+            forcedSide ??= CartSelling.ServingSide(vehicle.VehicleId) ?? (hidden ? quiet : (int?)null);
+            var line = QueueLine.Create(vehicle.VehicleId, controller.transform, limit, vehicle.Service!, WindowShape.For(kind), forcedSide, hidden);
             line.OnSpawned = () => spawnedTotal++;
             var id = vehicle.VehicleId;
             line.Paid = customer => CartSelling.Paid(id, customer);
             lines[id] = line;
             if (line.Side != 0) lastSides[id] = (vehicle.Service!, line.Side);
+            else if (forcedSide is { } forced) lastSides[id] = (vehicle.Service!, forced);
             VehicleDisplays.QueueChanged();
             return line;
         }
@@ -346,20 +407,22 @@ namespace FoodTrucks
         public Action? OnSpawned { get; set; }
         public Action<long>? Paid { get; set; }
         public bool HasPlaces => places.Count > 0;
+        public bool IsForced { get; private set; }
         public IReadOnlyList<Vector3> Places => places;
         public int Side { get; private set; }
         public Vector3? WindowPlace => places.Count > 0 ? places[0] : (Vector3?)null;
         public int Count => people.Count + leaving.Count;
         public bool Finished => Count == 0 || Time.time - closedAt > ClosingSeconds;
 
-        public static QueueLine Create(string vehicleId, Transform cart, int queueLimit, ServiceState service, WindowShape shape)
+        public static QueueLine Create(string vehicleId, Transform cart, int queueLimit, ServiceState service, WindowShape shape, int? forcedSide = null, bool hidden = false)
         {
-            var (places, look, ends, detail, side, lanes) = Layout(cart, queueLimit + 1 + ExtraPlaces, shape);
+            var (places, look, ends, detail, side, lanes) = Layout(cart, queueLimit + 1 + ExtraPlaces, shape, forcedSide, hidden);
             var root = new GameObject("FoodTrucks.Queue." + vehicleId);
             root.AddComponent<QueueLineRoot>();
             Log.Info($"Queue view: line at {KindOf(vehicleId)} {vehicleId}: {detail}.");
             return new QueueLine(vehicleId, root, places, look, ends, service, lanes)
             {
+                IsForced = forcedSide.HasValue,
                 Side = side, laidAt = cart.position, laidRotation = cart.rotation, checksMoves = shape == WindowShape.For("cart"), laidAlong = shape == WindowShape.For("cart") ? CartStanceWorld.WorkAlong(cart) : 0,
             };
         }
@@ -612,7 +675,7 @@ namespace FoodTrucks
             return lanes == null ? null : WayIn(wanted, position, QueuePerson.PedestrianFilter, lanes, new NavMeshPath(), new Rejections());
         }
 
-        private static (List<Vector3> Places, Vector3 Look, List<Vector3> Ends, string Detail, int Side, TrafficLanes Lanes) Layout(Transform cart, int count, WindowShape shape)
+        private static (List<Vector3> Places, Vector3 Look, List<Vector3> Ends, string Detail, int Side, TrafficLanes Lanes) Layout(Transform cart, int count, WindowShape shape, int? forcedSide, bool hidden = false)
         {
             var forward = Direction(cart.forward);
             var right = Direction(cart.right);
@@ -621,8 +684,9 @@ namespace FoodTrucks
             var filter = QueuePerson.PedestrianFilter;
             var rejected = new Rejections();
             var lanes = TrafficLanes.Near(center, 30f);
+            if (hidden) return (new List<Vector3>(), center, new List<Vector3>(), "player-only stance; customers statistical, nobody shown", 0, lanes);
 
-            var sides = shape.Sides.Where(side =>
+            var sides = forcedSide is { } forced ? new[] { forced } : shape.Sides.Where(side =>
             {
                 if (shape != WindowShape.For("cart") || CartGroundPlacement.Find(cart, side, 0.3f,
                     CartStance.Server(side, along: workAlong), filter, lanes, _ => true, out _, out _, out _)) return true;
@@ -747,12 +811,29 @@ namespace FoodTrucks
             return hit.position;
         }
 
-        internal static string? OnStreet(Vector3 position, TrafficLanes lanes)
+        internal static string? OnStreet(Vector3 position, TrafficLanes lanes) => OnStreet(position, lanes, out _, out _);
+
+        internal static string? OnStreet(Vector3 position, TrafficLanes lanes, out string? detail, out bool hasSurface)
         {
+            detail = null;
+            hasSurface = false;
             if (Legality.InParkingLane(position)) return "parking lane";
             if (Legality.NearCrosswalk(position, 0.5f)) return "Crosswalk trigger";
-            if (Legality.RoadBelow(position)) return "Roads layer";
-            if (lanes.Distance(position) <= HatchSide.RoadsideMetres) return "traffic lane / roadside strip";
+            var nearest = lanes.SurfaceNearest(position, out var unavailable);
+            if (nearest is { } lane && lane.Distance <= HatchSide.RoadsideMetres)
+            {
+                detail = $"{lane.Distance:F2} m from lane segment {lane.A}-{lane.B}";
+                return "traffic lane / roadside strip";
+            }
+            var surface = Legality.Surface(position);
+            hasSurface = surface.Road.HasValue;
+            if (surface.Road == true)
+            {
+                if (Legality.InParkingArea(position)) return "parking area";
+                var distance = unavailable ? "unavailable" : nearest is { } hit ? $"{hit.Distance:F2} m" : "none nearby";
+                detail = $"{surface.Name}, broad plane {surface.SpansRoadside}, lane {distance}, surrounded {nearest?.Surrounded ?? false}";
+                if (!StreetSurface.SharedGroundPlane(!unavailable, nearest?.Distance, surface.SpansRoadside, nearest?.Surrounded ?? false)) return "Roads layer";
+            }
             return null;
         }
 
