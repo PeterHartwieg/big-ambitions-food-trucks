@@ -81,7 +81,7 @@ namespace FoodTrucks
                 Log.Error("Cart serving: " + ex);
                 Fail(trying, WorkWindowRefusal.MoveFailed, $"Work the window: {id}: placement threw {ex.GetType().Name}.");
             }
-            if (vehicleId != id) CartQueueView.Visible(id);
+            if (vehicleId != id) CartQueueView.Visible(id, releaseForced: true);
         }
 
         private WorkWindowAttempt Begin(string id)
@@ -220,7 +220,7 @@ namespace FoodTrucks
             var report = summary;
             attempt = null;
             summary = null;
-            if (vehicleId != null) Release(why == WorkWindowRefusal.NoEnergy ? "no energy to work" : "work could not start");
+            if (vehicleId != null) Release(why == WorkWindowRefusal.NoEnergy ? "no energy to work" : "work could not start", releaseForced: true);
             if (trying == null)
             {
                 Log.Info($"Cart serving: work at the window did not start ({WorkWindow.Code(why)}); stance cleared.");
@@ -240,13 +240,15 @@ namespace FoodTrucks
             if (vehicleId == id) Release("the cart closed");
         }
 
-        public void Release(string reason)
+        public void Release(string reason) => Release(reason, releaseForced: false);
+
+        private void Release(string reason, bool releaseForced)
         {
             if (player != null) player.PlayerChangedNavigation.RemoveListener(OnNavigation);
             if (vehicleId != null)
             {
                 Log.Info($"Cart serving: {vehicleId}: stance released ({reason}).");
-                CartQueueView.Visible(vehicleId);
+                CartQueueView.Visible(vehicleId, releaseForced);
                 CartQueueView.Recheck();
             }
             vehicleId = null;

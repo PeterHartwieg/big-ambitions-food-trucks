@@ -270,7 +270,8 @@ internal static class ServingWork {
     public class QueueLine {
         public bool IsForced;
         public bool HasPlaces=>CartQueueView.Window?.Window!=null;
-        public void Destroy(string reason) {}
+        public bool Destroyed;
+        public void Destroy(string reason) => Destroyed=true;
         STREET_METHODS
     }
     public static class Log {
@@ -618,6 +619,17 @@ class Harness {
             Check(Log.Lines.Any(x=>x.Contains("fallback behind the cart")),"fallback logged");
             Check(NavMesh.Paths.Count==1,"reuse one path across the search"); s.Release("done");
         }
+        {
+            var (s,p,c)=Setup();
+            NavMesh.Ground=(at,r)=>Sample(at,r,new Vector3(.85f,0,0));
+            s.Open(c);
+            s.Started();
+            var line=CartQueueView.instance.lines["cart"];
+            Check(s.PlayerAt("cart") && line.IsForced && line.HasPlaces,"successful flip has a visible forced queue");
+            s.Release("done");
+            Check(!s.PlayerAt("cart") && !line.Destroyed && CartQueueView.instance.lines.GetValueOrDefault("cart")==line,
+                "normal release keeps the flipped queue");
+        }
         foreach(var empty in new[]{true,false})
         foreach(var failure in new[]{"warp","startup"}) {
             var (s,p,c)=Setup();
@@ -632,6 +644,7 @@ class Harness {
                 s.StartFailed(WorkWindowRefusal.WorkNotStarted);
             }
             Check(!s.PlayerAt("cart") && CartQueueView.Flips.SequenceEqual(new[]{-1}),"failed flip releases stance: "+failure);
+            Check(!CartQueueView.instance.lines.ContainsKey("cart"),"failed flip removes the forced queue: "+failure);
             Check(CartQueueView.instance.nextCheck==0 && CartQueueView.PrepareServing(c)?.Side==original?.Side &&
                 CartQueueView.instance.lines["cart"].HasPlaces,"crew queue restored after failed flip: "+failure);
         }

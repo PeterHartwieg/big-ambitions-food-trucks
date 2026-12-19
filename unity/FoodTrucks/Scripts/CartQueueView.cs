@@ -130,12 +130,12 @@ namespace FoodTrucks
             return (CartStance.Side(side), null);
         }
 
-        internal static void Visible(string vehicleId)
+        internal static void Visible(string vehicleId, bool releaseForced = false)
         {
             var self = instance;
             if (self == null) return;
             self.lines.TryGetValue(vehicleId, out var line);
-            if (!self.statistical.Remove(vehicleId) && (line == null || (line.HasPlaces && !line.IsForced))) return;
+            if (!self.statistical.Remove(vehicleId) && (line == null || (line.HasPlaces && !(releaseForced && line.IsForced)))) return;
             if (line != null)
             {
                 line.Destroy("serving layout released");
