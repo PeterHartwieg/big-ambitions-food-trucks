@@ -139,7 +139,7 @@ namespace FoodTrucks {
     public static class CargoLimit { public static object Lines(VehicleInstance v)=>new(); }
     public class Bundle { public T? LoadAsset<T>(string p) where T:class=>new GameObject(p) as T; }
     public static class FoodTrucksMod { public const string CartTypeName="cart",TruckTypeName="truck"; public static Bundle? Bundle=new(); public static string? KindOf(string? k)=>k; }
-    public static class CartSelling { public static bool PlayerAtServingSpot(string id)=>false; public static void Paid(string id,long c) {} }
+    public static class CartSelling { public static int? Held; public static int? ServingSide(string id)=>id=="cart" ? Held : null; public static bool PlayerAtServingSpot(string id)=>false; public static void Paid(string id,long c) {} }
     public static class Log { public static void Info(string s){} public static void Error(string s)=>throw new Exception(s); }
     public class TrafficLanes {public static TrafficLanes Near(Vector3 p,float r)=>new();}
     public static class QueuePerson {public static NavMeshQueryFilter PedestrianFilter=>new();}
@@ -199,6 +199,14 @@ class Harness {
         Check(CartQueueView.QueueSide("cart")==null,"new opening does not inherit an old queue side");
         QueueLine.NextSide=1;CartQueueView.Open(c);
         Check(reg.localPosition.x==.29f && cooler.localPosition.x==-.443f,"immediate relayout to right");
+        CartQueueView.Flip(c,-1);
+        CartSelling.Held=-1;
+        CartQueueView.Away();
+        CartQueueView.Open(c);
+        Check(QueueLine.Forced==-1 && !QueueLine.Hidden,"work skip rebuild holds the flipped visible queue");
+        CartSelling.Held=null;
+        CartQueueView.Open(c);
+        Check(QueueLine.Forced==null,"release allows either queue side again");
         FoodTrucksSession.Vehicle.IsOpen=false;Time.unscaledTime=2;Invoke(display,"Update");
         Check(reg.localPosition.x==.29f,"closed right");
         // Exercise actual VehicleDisplays rotations for every prefab, both queue sides, every integer degree.

@@ -1152,6 +1152,8 @@ namespace FoodTrucks
 
         internal static bool PlayerServesNow(VehicleInstance cart) => PlayerIsAtCart(cart);
 
+        internal static int? ServingSide(string id) => instance?.cartServing.ServingSide(id);
+
         internal static bool PlayerAtServingSpot(string id) => instance != null && instance.cartServing.PlayerAt(id);
 
         private static bool PlayerIsAtCart(VehicleInstance cart)

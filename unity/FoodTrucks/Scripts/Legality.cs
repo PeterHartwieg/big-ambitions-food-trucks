@@ -69,6 +69,9 @@ namespace FoodTrucks
             return hits.Any(h => h != null && h.GetComponentInParent<ParkingLaneGenerator>() != null);
         }
 
+        public static bool InParkingArea(Vector3 position) =>
+            Physics.CheckSphere(position, 0.3f, LayerHelper.parkingAreaLayerMask, QueryTriggerInteraction.Collide);
+
         public const float WheelBoxHalfWidth = 0.1f;
         public const float TruckWheelRadius = 0.38f;
         private const float TruckWheelControllerUp = 0.38f + 0.164f;
@@ -256,27 +259,29 @@ namespace FoodTrucks
 
         public static (bool? Road, string? Name, bool SpansRoadside) Surface(Vector3 position)
         {
-            RaycastHit hit;
             try
             {
                 var count = Physics.RaycastNonAlloc(position + Vector3.up * 0.5f, Vector3.down, surfaceHits, 0.5f + (float)StreetSurface.BelowMetres + 0.05f,
                     ~0, QueryTriggerInteraction.Ignore);
-                var heights = new List<double>();
+                if (count >= surfaceHits.Length) return (true, "surface hit buffer full", false);
+                var heights = new List<(double Y, bool Road)>();
                 var found = new List<RaycastHit>();
                 for (var i = 0; i < count; i++)
                 {
                     var c = surfaceHits[i].collider;
                     if (c == null || c.GetComponentInParent<UnityEngine.AI.NavMeshAgent>() != null || c.GetComponentInParent<VehicleController>() != null) continue;
-                    heights.Add(surfaceHits[i].point.y);
+                    heights.Add((surfaceHits[i].point.y, c.gameObject.layer == LayerHelper.RoadsLayerIndex));
                     found.Add(surfaceHits[i]);
                 }
                 if (!(StreetSurface.SurfaceIndex(position.y, heights) is { } index)) return default;
-                hit = found[index];
-                if (hit.collider.gameObject.layer != LayerHelper.RoadsLayerIndex) return (false, hit.collider.name, false);
+                var hit = found[index];
+                if (!heights[index].Road) return (false, hit.collider.name, false);
+                for (var i = 0; i < found.Count; i++)
+                    if (heights[i].Road && heights[i].Y == heights[index].Y && !SpansRoadside(found[i]))
+                        return (true, found[i].collider.name, false);
+                return (true, hit.collider.name, true);
             }
-            catch (Exception) { return default; }
-            try { return (true, hit.collider.name, SpansRoadside(hit)); }
-            catch (Exception) { return (true, null, false); }
+            catch (Exception) { return (true, "unreadable surface", false); }
         }
 
         private static bool SpansRoadside(RaycastHit centre)

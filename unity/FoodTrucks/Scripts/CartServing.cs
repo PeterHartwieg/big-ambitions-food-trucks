@@ -18,6 +18,7 @@ namespace FoodTrucks
         private PlayerController? player;
         private VehicleController? cart;
         private string? vehicleId;
+        private int queueSide;
         private Vector3 position;
         private Quaternion rotation;
         private Vector3 cartPosition;
@@ -31,6 +32,8 @@ namespace FoodTrucks
         internal static WorkWindowAttempt? LastAttempt { get; private set; }
 
         public bool PlayerAt(string id) => vehicleId == id;
+
+        internal int? ServingSide(string id) => PlayerAt(id) ? queueSide : (int?)null;
 
         internal bool Pending => attempt != null && !attempt.Finished;
 
@@ -157,7 +160,9 @@ namespace FoodTrucks
                 PlayerHelper.Teleport(target.transform);
             }
             finally { UnityEngine.Object.Destroy(target); }
-            var chosen = $"; chose {(side > 0 ? "right" : "left")} queue side{(choice.Flipped ? " (queue flipped)" : "")}, {WorkWindow.Code(ground)} ground, spot {spot}";
+            var surfaceDetail = tallies[side].SurfaceDetail;
+            var chosen = $"; chose {(side > 0 ? "right" : "left")} queue side{(choice.Flipped ? " (queue flipped)" : "")}, {WorkWindow.Code(ground)} ground, spot {spot}" +
+                         (surfaceDetail == null ? "" : $", {surfaceDetail}");
             if (!agent.isOnNavMesh || Vector3.Distance(who.transform.position, spot) > 0.1f)
             {
                 report = head + chosen + $"; player NavMesh warp to {spot} failed (now at {who.transform.position}, on mesh {agent.isOnNavMesh}); no stance held";
@@ -166,6 +171,7 @@ namespace FoodTrucks
             player = who;
             cart = controller;
             vehicleId = id;
+            queueSide = side;
             position = spot;
             rotation = turn;
             cartPosition = controller.transform.position;
@@ -244,6 +250,7 @@ namespace FoodTrucks
                 CartQueueView.Recheck();
             }
             vehicleId = null;
+            queueSide = 0;
             player = null;
             cart = null;
         }

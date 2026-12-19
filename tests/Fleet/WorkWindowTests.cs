@@ -229,7 +229,7 @@ public class WorkWindowTests
     }
 
     [Theory]
-    [InlineData(null, true, false)]
+    [InlineData(null, true, true)]
     [InlineData(double.NaN, true, false)]
     [InlineData(double.PositiveInfinity, true, false)]
     [InlineData(0.0, true, false)]
@@ -239,29 +239,51 @@ public class WorkWindowTests
     [InlineData(12.0, false, false)]
     public void OnlyBroadRoadPlanesClearOfKnownTrafficCanBeShared(double? distance, bool broad, bool expected)
     {
-        Assert.Equal(expected, StreetSurface.SharedGroundPlane(distance, broad));
+        Assert.Equal(expected, StreetSurface.SharedGroundPlane(true, distance, broad, false));
     }
 
     [Fact]
     public void RegionalPlayerHeightsSelectTheUpperRoadPlane()
     {
-        Assert.Equal(0, StreetSurface.SurfaceIndex(0.26, new[] { 0.20 }));
-        Assert.Equal(1, StreetSurface.SurfaceIndex(0.09, new[] { -0.72, -0.19 }));
-        Assert.Null(StreetSurface.SurfaceIndex(0.09, new[] { -0.72 }));
+        Assert.Equal(0, StreetSurface.SurfaceIndex(0.26, new[] { (0.20, true) }));
+        Assert.Equal(1, StreetSurface.SurfaceIndex(0.09, new[] { (-0.72, false), (-0.19, true) }));
+        Assert.Null(StreetSurface.SurfaceIndex(0.09, new[] { (-0.72, true) }));
+        Assert.False(StreetSurface.SharedGroundPlane(false, null, true, false));
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(0.00009)]
+    public void CoplanarRoadWinsInEitherOrder(double difference)
+    {
+        var road = (10.0, true);
+        var pavement = (10.0 + difference, false);
+        Assert.Equal(0, StreetSurface.SurfaceIndex(10, new[] { road, pavement }));
+        Assert.Equal(1, StreetSurface.SurfaceIndex(10, new[] { pavement, road }));
     }
 
     [Fact]
-    public void ARoadPlaneWellBelowAWalkwayIsNotTheSurface()
+    public void SurfaceMustSupportTheCandidate()
     {
-        Assert.Equal(false, StreetSurface.RoadIsSurface(10.0, new[] { (9.95, false), (7.2, true) }));
-        Assert.Null(StreetSurface.RoadIsSurface(10.0, new[] { (7.2, true) }));
-        Assert.Null(StreetSurface.RoadIsSurface(10.0, new[] { (12.5, true) }));
-        Assert.Equal(true, StreetSurface.RoadIsSurface(10.0, new[] { (9.8, true) }));
-        Assert.Equal(true, StreetSurface.RoadIsSurface(10.0, new[] { (10.25, true), (9.0, false) }));
-        Assert.Equal(false, StreetSurface.RoadIsSurface(10.0, new[] { (9.9, true), (10.1, false) }));
-        Assert.Equal(true, StreetSurface.RoadIsSurface(10.0, new[] { (9.65, true) }));
-        Assert.Null(StreetSurface.RoadIsSurface(10.0, new[] { (9.64, true) }));
-        Assert.Null(StreetSurface.RoadIsSurface(10.0, Array.Empty<(double, bool)>()));
+        Assert.Equal(1, StreetSurface.SurfaceIndex(10, new[] { (9.9, true), (10.1, false) }));
+        Assert.Equal(0, StreetSurface.SurfaceIndex(10, new[] { (9.65, true) }));
+        Assert.Null(StreetSurface.SurfaceIndex(10, new[] { (9.64, true), (12.5, true) }));
+        Assert.Null(StreetSurface.SurfaceIndex(10, Array.Empty<(double, bool)>()));
+    }
+
+    [Fact]
+    public void SegmentedRoadAlongsidePavementDoesNotSurroundIt()
+    {
+        var segments = new List<((double, double, double), (double, double, double))>
+        {
+            ((-12, 0, 4), (-8, 0, 4)),
+            ((-8, 0, 4), (8, 0, 4)),
+            ((8, 0, 4), (12, 0, 4)),
+            ((-8, 5, -4), (8, 5, -4)),
+        };
+        Assert.False(LaneGeometry.Nearest((0, 0, 0), segments)!.Value.Surrounded);
+        segments.Add(((-8, 0, -6), (8, 0, -6)));
+        Assert.True(LaneGeometry.Nearest((0, 0, 0), segments)!.Value.Surrounded);
     }
 
     [Fact]
@@ -283,7 +305,7 @@ public class WorkWindowTests
         Assert.Null(LaneGeometry.Nearest((5, 0, 1), new List<((double, double, double), (double, double, double))>()));
         var ramp = new List<((double X, double Y, double Z) A, (double X, double Y, double Z) B)> { ((0, 0, 0), (10, 10, 0)) };
         Assert.Equal(0.5, LaneGeometry.Nearest((5, 5, 0.5), ramp)!.Value.Distance, 6);
-        Assert.Null(LaneGeometry.Nearest((1, 5, 0.5), ramp));
+        Assert.Equal(Math.Sqrt(6.5), LaneGeometry.Nearest((1, 5, 0.5), ramp)!.Value.Distance, 6);
         var point = new List<((double X, double Y, double Z) A, (double X, double Y, double Z) B)> { ((2, 0, 2), (2, 0, 2)) };
         Assert.Equal(Math.Sqrt(2), LaneGeometry.Nearest((1, 0, 1), point)!.Value.Distance, 6);
     }

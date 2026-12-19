@@ -21,6 +21,7 @@ namespace FoodTrucks
         public bool PlayerOnly { get; }
         public string AllowedTest { get; }
         public bool Blocked { get; private set; }
+        public string? SurfaceDetail { get; set; }
         public string? FirstStreet { get; private set; }
 
         public WorkWindowRefusal Refusal => Blocked ? WorkWindowRefusal.Unreachable : WorkWindowRefusal.NoSafeSpot;
@@ -50,12 +51,12 @@ namespace FoodTrucks
         private const float SampleStep = 0.25f;
 
         internal static bool IsSafe(Vector3 p, TrafficLanes lanes) =>
-            Ground(p, lanes, new PlacementTally(), 0f, Extensions.NavMeshHelper.NpcNavMeshFilter) == WorkGround.Pedestrian;
+            Ground(p, lanes, new PlacementTally(), 0f, Extensions.NavMeshHelper.NpcNavMeshFilter, out _) == WorkGround.Pedestrian;
 
-        internal static WorkGround? Ground(Vector3 p, TrafficLanes lanes, PlacementTally tally, float radius, NavMeshQueryFilter filter)
+        private static WorkGround? Ground(Vector3 p, TrafficLanes lanes, PlacementTally tally, float radius, NavMeshQueryFilter filter, out string? detail)
         {
-            var facts = new GroundFacts { AllowPlayerOnly = tally.PlayerOnly, AgentRadius = radius };
-            facts.Street = QueueLine.OnStreet(p, lanes, out var detail, out var hasSurface);
+            var facts = new GroundFacts { AllowPlayerOnly = tally.PlayerOnly, AgentRadius = radius, LanesKnown = !lanes.Unavailable };
+            facts.Street = QueueLine.OnStreet(p, lanes, out detail, out var hasSurface);
             if (facts.Street == null)
             {
                 var npc = Extensions.NavMeshHelper.NpcNavMeshFilter;
@@ -72,7 +73,6 @@ namespace FoodTrucks
                     facts.NpcNearby = NavMesh.SamplePosition(p, out _, (float)WorkWindow.NpcNearbyMetres, npc);
                     if (!facts.NpcNearby)
                     {
-                        facts.LanesKnown = !lanes.Unavailable;
                         facts.HasSurface = hasSurface;
                         facts.Clearance = NavMesh.FindClosestEdge(p, out var edge, filter) ? edge.distance : (double?)null;
                     }
@@ -109,9 +109,13 @@ namespace FoodTrucks
                     tally.Add(why == SpotRejection.Height ? "height" : "geometry");
                     return null;
                 }
-                var found = Ground(p, lanes, tally, radius, filter);
+                var found = Ground(p, lanes, tally, radius, filter, out var detail);
                 if (found == null) return null;
-                if (allowed(p)) return found;
+                if (allowed(p))
+                {
+                    tally.SurfaceDetail = detail;
+                    return found;
+                }
                 tally.Refused();
                 return null;
             }

@@ -144,8 +144,6 @@ namespace FoodTrucks
             VehicleDisplays.QueueChanged();
         }
 
-        internal static bool IsStatistical(string vehicleId) => instance != null && instance.statistical.ContainsKey(vehicleId);
-
         public static IReadOnlyList<Vector3>? PlacesOf(string vehicleId) =>
             instance != null && instance.lines.TryGetValue(vehicleId, out var line) && line.HasPlaces ? line.Places : null;
 
@@ -295,7 +293,7 @@ namespace FoodTrucks
             var kind = FoodTrucksMod.KindOf(controller.vehicleInstance?.vehicleTypeName) ?? "cart";
             var limit = rules.Service.QueueLimit(kind, rules.Queue.MaxQueue);
             var hidden = statistical.TryGetValue(vehicle.VehicleId, out var quiet);
-            if (hidden) forcedSide ??= quiet;
+            forcedSide ??= CartSelling.ServingSide(vehicle.VehicleId) ?? (hidden ? quiet : (int?)null);
             var line = QueueLine.Create(vehicle.VehicleId, controller.transform, limit, vehicle.Service!, WindowShape.For(kind), forcedSide, hidden);
             line.OnSpawned = () => spawnedTotal++;
             var id = vehicle.VehicleId;
@@ -825,10 +823,12 @@ namespace FoodTrucks
             }
             var surface = Legality.Surface(position);
             hasSurface = surface.Road.HasValue;
-            if (surface.Road == true && !StreetSurface.SharedGroundPlane(nearest?.Distance, surface.SpansRoadside))
+            if (surface.Road == true)
             {
-                detail = $"{surface.Name}, {(surface.SpansRoadside ? "no same-level lane reading" : "limited ground span")}";
-                return "Roads layer";
+                if (Legality.InParkingArea(position)) return "parking area";
+                var distance = lanes.Unavailable ? "unavailable" : nearest is { } hit ? $"{hit.Distance:F2} m" : "none nearby";
+                detail = $"{surface.Name}, broad plane {surface.SpansRoadside}, lane {distance}, surrounded {nearest?.Surrounded ?? false}";
+                if (!StreetSurface.SharedGroundPlane(!lanes.Unavailable, nearest?.Distance, surface.SpansRoadside, nearest?.Surrounded ?? false)) return "Roads layer";
             }
             return null;
         }

@@ -259,51 +259,92 @@ namespace FoodTrucks.Core.Fleet
         public const double AboveMetres = 0.3;
         public const double BelowMetres = 0.35;
 
-        public static bool SharedGroundPlane(double? laneMetres, bool spansRoadside) =>
-            spansRoadside && laneMetres is { } distance && distance > HatchSide.RoadsideMetres && !double.IsInfinity(distance);
+        private const double TieMetres = 0.0001;
 
-        public static int? SurfaceIndex(double pointY, IReadOnlyList<double> hitHeights)
+        public static bool SharedGroundPlane(bool lanesKnown, double? laneMetres, bool spansRoadside, bool surrounded) =>
+            lanesKnown && spansRoadside && !surrounded &&
+            (laneMetres == null || (laneMetres > HatchSide.RoadsideMetres && !double.IsInfinity(laneMetres.Value)));
+
+        public static int? SurfaceIndex(double pointY, IReadOnlyList<(double Y, bool Road)> hits)
         {
+            var top = double.NegativeInfinity;
+            foreach (var hit in hits)
+                if (hit.Y <= pointY + AboveMetres && pointY - hit.Y <= BelowMetres && hit.Y > top) top = hit.Y;
             int? best = null;
-            for (var i = 0; i < hitHeights.Count; i++)
+            for (var i = 0; i < hits.Count; i++)
             {
-                var y = hitHeights[i];
-                if (double.IsNaN(y) || y > pointY + AboveMetres) continue;
-                if (best == null || y > hitHeights[best.Value]) best = i;
+                var hit = hits[i];
+                if (!(hit.Y <= top && top - hit.Y <= TieMetres && pointY - hit.Y <= BelowMetres)) continue;
+                if (best == null || (hit.Road && !hits[best.Value].Road) ||
+                    (hit.Road == hits[best.Value].Road && hit.Y > hits[best.Value].Y)) best = i;
             }
-            return best is { } index && pointY - hitHeights[index] <= BelowMetres ? best : null;
-        }
-
-        public static bool? RoadIsSurface(double pointY, IReadOnlyList<(double Y, bool Road)> hits)
-        {
-            var index = SurfaceIndex(pointY, hits.Select(h => h.Y).ToList());
-            return index is { } i ? hits[i].Road : (bool?)null;
+            return best;
         }
     }
 
     public static class LaneGeometry
     {
         public const double SurfaceHeightMetres = 1.5;
+        private const double JunctionReach = 3 * HatchSide.RoadsideMetres;
+        private const double Cos120Degrees = -0.5;
 
-        public static (double Distance, int Segment)? Nearest((double X, double Y, double Z) point,
+        private static (double X, double Z, double Distance)? Offset((double X, double Y, double Z) point,
+            (double X, double Y, double Z) a, (double X, double Y, double Z) b, double maxHeight)
+        {
+            var low = 0.0;
+            var high = 1.0;
+            var dy = b.Y - a.Y;
+            if (dy == 0)
+            {
+                if (Math.Abs(a.Y - point.Y) > maxHeight) return null;
+            }
+            else
+            {
+                var start = (point.Y - a.Y - maxHeight) / dy;
+                var end = (point.Y - a.Y + maxHeight) / dy;
+                low = Math.Max(low, Math.Min(start, end));
+                high = Math.Min(high, Math.Max(start, end));
+                if (low > high) return null;
+            }
+            var abx = b.X - a.X;
+            var abz = b.Z - a.Z;
+            var length = abx * abx + abz * abz;
+            var projection = length > 0 ? ((point.X - a.X) * abx + (point.Z - a.Z) * abz) / length : 0;
+            var t = Math.Max(low, Math.Min(high, projection));
+            var dx = a.X + abx * t - point.X;
+            var dz = a.Z + abz * t - point.Z;
+            return (dx, dz, Math.Sqrt(dx * dx + dz * dz));
+        }
+
+        public static bool Within((double X, double Y, double Z) centre, (double X, double Y, double Z) a,
+            (double X, double Y, double Z) b, double radius, double height) =>
+            Offset(centre, a, b, height)?.Distance <= radius;
+
+        public static (double Distance, int Segment, bool Surrounded)? Nearest((double X, double Y, double Z) point,
             IReadOnlyList<((double X, double Y, double Z) A, (double X, double Y, double Z) B)> segments, double maxHeight = SurfaceHeightMetres)
         {
-            (double, int)? best = null;
+            var best = double.PositiveInfinity;
+            var index = -1;
+            var closest = (X: 0.0, Z: 0.0);
             for (var i = 0; i < segments.Count; i++)
             {
                 var (a, b) = segments[i];
-                var abx = b.X - a.X;
-                var abz = b.Z - a.Z;
-                var length = abx * abx + abz * abz;
-                var t = length > 1e-6 ? Math.Max(0, Math.Min(1, ((point.X - a.X) * abx + (point.Z - a.Z) * abz) / length)) : 0;
-                var y = a.Y + (b.Y - a.Y) * t;
-                if (Math.Abs(y - point.Y) > maxHeight) continue;
-                var dx = a.X + abx * t - point.X;
-                var dz = a.Z + abz * t - point.Z;
-                var d = Math.Sqrt(dx * dx + dz * dz);
-                if (best == null || d < best.Value.Item1) best = (d, i);
+                if (!(Offset(point, a, b, maxHeight) is { } offset) || offset.Distance >= best) continue;
+                best = offset.Distance;
+                closest = (offset.X, offset.Z);
+                index = i;
             }
-            return best;
+            if (index < 0) return null;
+            if (best > HatchSide.RoadsideMetres && best <= JunctionReach)
+            {
+                foreach (var (a, b) in segments)
+                {
+                    if (!(Offset(point, a, b, maxHeight) is { } other) || other.Distance > JunctionReach) continue;
+                    var dot = closest.X * other.X + closest.Z * other.Z;
+                    if (dot <= Cos120Degrees * best * other.Distance) return (best, index, true);
+                }
+            }
+            return (best, index, false);
         }
     }
 }
