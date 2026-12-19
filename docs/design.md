@@ -53,7 +53,7 @@ Food Trucks is a public Workshop mod for Big Ambitions that adds street food as 
 ### Serving and money
 
 - The player serves from a held cart stance or a truck hatch. Walking away stops service, and "Work the window" returns to the stance.
-- The cart stance is behind the counter, on the queue side's opposite. When only the other side fits, the visible queue moves there. Where the NPC NavMesh is missing, the player may still stand on safe pavement (player NavMesh, complete path, clearance, lane data and a non-road surface, off streets, parking lanes and crosswalks); customers are then statistical. Crew and visible customers still need the NPC NavMesh. Every failed attempt gives exactly one notice naming the reason.
+- The cart stance is behind the counter, on the queue side's opposite. When only the other side fits, the visible queue moves there. Where the NPC NavMesh is missing, the player may still stand on safe pavement (player NavMesh, complete path, clearance, lane data and supporting ground, off streets, parking lanes and crosswalks); customers are then statistical. Crew and visible customers still need the NPC NavMesh. Every failed attempt gives exactly one notice naming the reason.
 - Native fast-forward, the work skip and needs drain all run while serving. Core's sale clock still steps minute by minute, so a skip or fast-forward books the same sales as real time, never twice.
 - Every window sale, player or crew, goes into one saved pot per vehicle and calendar day. It settles once in the game's midnight processing and is booked on the day it was sold. No sale changes the balance directly.
 - Sales, stock cost, tax and the day summary are recorded once at sale time. Settlement never records revenue again.
@@ -65,7 +65,7 @@ Food Trucks is a public Workshop mod for Big Ambitions that adds street food as 
 ### Pitch and stance safety
 
 - A truck pitch uses the game's parking-lane legality plus a reachable serving hatch.
-- A cart needs safe pedestrian ground for both the worker and the customers, on separate sides of the counter. Parking lanes, road, crosswalks and traffic strips are rejected. Customers never stand in the road to rescue a server position.
+- A cart needs safe pedestrian ground for both the worker and the customers, on separate sides of the counter. Parking lanes, road, crosswalks and traffic strips are rejected. Customers never stand in the road to rescue a server position. A Roads-layer surface can support pavement where the same collider spans the surrounding ground and the nearest same-level traffic lane is beyond the roadside strip.
 - There is no end-of-cart service. An earlier end-based or drifting stance looked workable but put the worker in the parking lane on a kerb edge, so a cart with no safe counter side shows no line and keeps unsafe crew hidden.
 - Worker, player and the first customer share the midpoint of the two fitted worktop pieces. With fewer than two, the counter centre is used. The below-counter fridge does not count.
 - The register faces customers. Equipment controls and the cart fridge face the worker side.

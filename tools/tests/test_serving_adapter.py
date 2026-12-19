@@ -16,7 +16,7 @@ class ServingAdapterTests(unittest.TestCase):
         folder = Path(directory.name)
         major = subprocess.check_output(['dotnet', '--version'], text=True).split('.')[0]
         files = [ROOT / 'unity/FoodTrucks/Scripts/ServingWork.cs', ROOT / 'Core/Fleet/ServingTime.cs',
-                 ROOT / 'Core/Fleet/WorkWindow.cs', ROOT / 'Core/Fleet/CartStance.cs']
+                 ROOT / 'Core/Fleet/WorkWindow.cs', ROOT / 'Core/Fleet/HatchSide.cs', ROOT / 'Core/Fleet/CartStance.cs']
         includes = ''.join(f'<Compile Include="{escape(str(p))}" />' for p in files)
         (folder / 'Harness.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
 <OutputType>Exe</OutputType><TargetFramework>net{major}.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings>

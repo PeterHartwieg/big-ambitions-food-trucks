@@ -254,31 +254,42 @@ namespace FoodTrucks
 
         private static readonly RaycastHit[] surfaceHits = new RaycastHit[16];
 
-        public static (bool? Road, string? Name) Surface(Vector3 position)
+        public static (bool? Road, string? Name, bool SpansRoadside) Surface(Vector3 position)
         {
+            RaycastHit hit;
             try
             {
                 var count = Physics.RaycastNonAlloc(position + Vector3.up * 0.5f, Vector3.down, surfaceHits, 0.5f + (float)StreetSurface.BelowMetres + 0.05f,
                     ~0, QueryTriggerInteraction.Ignore);
                 var heights = new List<double>();
-                var found = new List<(bool Road, string Name)>();
+                var found = new List<RaycastHit>();
                 for (var i = 0; i < count; i++)
                 {
                     var c = surfaceHits[i].collider;
                     if (c == null || c.GetComponentInParent<UnityEngine.AI.NavMeshAgent>() != null || c.GetComponentInParent<VehicleController>() != null) continue;
                     heights.Add(surfaceHits[i].point.y);
-                    found.Add((c.gameObject.layer == LayerHelper.RoadsLayerIndex, c.name));
+                    found.Add(surfaceHits[i]);
                 }
-                return StreetSurface.SurfaceIndex(position.y, heights) is { } index ? ((bool?)found[index].Road, (string?)found[index].Name) : ((bool?)null, (string?)null);
+                if (!(StreetSurface.SurfaceIndex(position.y, heights) is { } index)) return default;
+                hit = found[index];
+                if (hit.collider.gameObject.layer != LayerHelper.RoadsLayerIndex) return (false, hit.collider.name, false);
             }
-            catch (Exception) { return (null, null); }
+            catch (Exception) { return default; }
+            try { return (true, hit.collider.name, SpansRoadside(hit)); }
+            catch (Exception) { return (true, null, false); }
         }
 
-        public static bool RoadSurface(Vector3 position, out string? name)
+        private static bool SpansRoadside(RaycastHit centre)
         {
-            var (road, surface) = Surface(position);
-            name = surface;
-            return road == true;
+            const float reach = (float)HatchSide.RoadsideMetres;
+            const float tolerance = (float)StreetSurface.AboveMetres;
+            for (var x = -1; x <= 1; x += 2)
+            for (var z = -1; z <= 1; z += 2)
+            {
+                var origin = centre.point + new Vector3(x * reach, tolerance, z * reach);
+                if (!centre.collider.Raycast(new Ray(origin, Vector3.down), out _, 2 * tolerance)) return false;
+            }
+            return true;
         }
 
         public static bool RoadBelow(Vector3 position)

@@ -25,11 +25,16 @@ class CartServingTests(unittest.TestCase):
             stance = escape(str(ROOT / 'Core/Fleet/CartStance.cs'))
             world = escape(str(ROOT / 'unity/FoodTrucks/Scripts/CartStanceWorld.cs'))
             window = escape(str(ROOT / 'Core/Fleet/WorkWindow.cs'))
+            hatch = escape(str(ROOT / 'Core/Fleet/HatchSide.cs'))
+            queue = (ROOT / 'unity/FoodTrucks/Scripts/CartQueueView.cs').read_text()
+            street = queue[queue.index('internal static string? OnStreet('):queue.index('internal static bool CrossesRoad(')]
+            legality = (ROOT / 'unity/FoodTrucks/Scripts/Legality.cs').read_text()
+            surface = legality[legality.index('private static readonly RaycastHit[] surfaceHits'):legality.index('public static bool RoadBelow(')]
             (root / 'Harness.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net{major}.0</TargetFramework>
 <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><NuGetAudit>false</NuGetAudit></PropertyGroup>
-<ItemGroup><Compile Include="{source}" Link="CartServing.cs" /><Compile Include="{ground}" Link="CartGroundPlacement.cs" /><Compile Include="{stance}" Link="CartStance.cs" /><Compile Include="{world}" Link="CartStanceWorld.cs" /><Compile Include="{window}" Link="WorkWindow.cs" /></ItemGroup></Project>''')
-            (root / 'Program.cs').write_text(HARNESS)
+<ItemGroup><Compile Include="{hatch}" /><Compile Include="{source}" Link="CartServing.cs" /><Compile Include="{ground}" Link="CartGroundPlacement.cs" /><Compile Include="{stance}" Link="CartStance.cs" /><Compile Include="{world}" Link="CartStanceWorld.cs" /><Compile Include="{window}" Link="WorkWindow.cs" /></ItemGroup></Project>''')
+            (root / 'Program.cs').write_text(HARNESS.replace('STREET_METHODS', street).replace('SURFACE_METHODS', surface))
             built = subprocess.run(['dotnet', 'build', str(root / 'Harness.csproj'), '--nologo', '-v:q',
                                     '-m:1', '-nr:false', '-p:UseSharedCompilation=false'],
                                    capture_output=True, text=True, timeout=120)
@@ -45,10 +50,11 @@ using UnityEngine;
 using UnityEngine.AI;
 using Helpers;
 using FoodTrucks;
+using FoodTrucks.Core.Fleet;
 
 namespace UnityEngine {
     public class Object { public static int Destroyed; public static void Destroy(Object value) => Destroyed++; }
-    public class GameObject : Object { public Transform transform = new(); public GameObject(string name) {} }
+    public class GameObject : Object { public int layer; public Transform transform = new(); public GameObject(string name) {} }
     public class Transform : System.Collections.Generic.IEnumerable<Transform> {
         public string name=""; public Vector3 localPosition;
         public Dictionary<string,Transform> Children=new();
@@ -63,7 +69,7 @@ namespace UnityEngine {
     public struct Vector3 {
         public float x, y, z;
         public Vector3(float x, float y, float z) { this.x=x; this.y=y; this.z=z; }
-        public static Vector3 zero => new(); public static Vector3 up => new(0,1,0);
+        public static Vector3 down => new(0,-1,0); public static Vector3 zero => new(); public static Vector3 up => new(0,1,0);
         public float sqrMagnitude => x*x+y*y+z*z;
         public void Normalize() { var n=MathF.Sqrt(sqrMagnitude); if(n>0) { x/=n; y/=n; z/=n; } }
         public static Vector3 operator +(Vector3 a,Vector3 b) => new(a.x+b.x,a.y+b.y,a.z+b.z);
@@ -162,9 +168,37 @@ internal static class ServingWork {
         public static bool Skipping; public static List<string> Notices=new();
         public static void Notify(string key,params (string Key,string Value)[] data)=>Notices.Add(key);
     }
+    public static class LayerHelper { public const int RoadsLayerIndex=5; }
+    public enum QueryTriggerInteraction { Ignore }
+    public record struct Ray(Vector3 origin, Vector3 direction);
+    public record struct RaycastHit(Collider collider, Vector3 point);
+    public class Collider(string label, bool road, float halfWidth=100) {
+        public string name=label;
+        public GameObject gameObject=new(label) { layer=road ? 5 : 0 };
+        public T? GetComponentInParent<T>() where T:class => null;
+        public bool Raycast(Ray ray,out RaycastHit hit,float distance) {
+            hit=default;
+            if(halfWidth<0) throw new InvalidOperationException();
+            return MathF.Abs(ray.origin.x-Physics.Centre.x)<=halfWidth;
+        }
+    }
+    public static class Physics {
+        public static Vector3 Centre;
+        public static (Collider Surface,float Y)[] Hits=[];
+        public static int RaycastNonAlloc(Vector3 origin,Vector3 direction,RaycastHit[] buffer,float distance,int mask,QueryTriggerInteraction triggers) {
+            Centre=origin;
+            int n=0;
+            foreach(var (surface,y) in Hits)
+                if(origin.y>=y && origin.y-y<=distance) buffer[n++]=new(surface,new(origin.x,y,origin.z));
+            return n;
+        }
+    }
     public static class Legality {
-        public static Func<Vector3,(bool? Road,string? Name)> Ground=p=>(false,"Pavement");
-        public static (bool? Road,string? Name) Surface(Vector3 p)=>Ground(p);
+        public static Func<Vector3,bool> Parking=p=>false;
+        public static bool Crossing;
+        public static bool InParkingLane(Vector3 p)=>Parking(p);
+        public static bool NearCrosswalk(Vector3 p,float radius)=>Crossing;
+        SURFACE_METHODS
     }
     public static class TruckWindow {
         public static string? CurrentPhase; public static string? Phase()=>CurrentPhase;
@@ -186,6 +220,11 @@ internal static class ServingWork {
     }
     public class TrafficLanes {
         public static TrafficLanes Current=new(); public static int Reads; public static Vector3 Center;
+        public float? Distance;
+        public (float Distance, Vector3 A, Vector3 B)? SurfaceNearest(Vector3 p) {
+            Harness.Check(ReferenceEquals(this,Current),"reuse the cart's nearby lanes for every candidate");
+            return !Unavailable && Distance is float d ? (d,p,p) : null;
+        }
         public bool Unavailable=true; public string Describe()=>Unavailable ? "traffic system not running" : "lanes read";
         public static TrafficLanes Near(Vector3 center,float radius) {
             Harness.Check(radius==30f,"read the same traffic radius as the queue");
@@ -193,11 +232,7 @@ internal static class ServingWork {
         }
     }
     public static class QueueLine {
-        public static Func<Vector3,string?> Street=p=>null;
-        public static string? OnStreet(Vector3 p,TrafficLanes lanes,out string? detail) {
-            Harness.Check(ReferenceEquals(lanes,TrafficLanes.Current),"reuse the cart's nearby lanes for every candidate");
-            detail=null; return Street(p);
-        }
+        STREET_METHODS
     }
     public static class Log {
         public static List<string> Lines=new(); public static void Info(string s)=>Lines.Add(s);
@@ -246,14 +281,14 @@ class Harness {
             var (s,p,c)=Setup(); NavMesh.PedestrianGround=(at,r)=>null; TrafficLanes.Current.Unavailable=false;
             switch(bad) {
                 case "lanes": TrafficLanes.Current.Unavailable=true; break;
-                case "road": Legality.Ground=at=>(true,"RoadGroundPlane"); break;
-                case "surface": Legality.Ground=at=>(null,null); break;
+                case "road": Physics.Hits=[(new("RoadGroundPlane",true),0)]; break;
+                case "surface": Physics.Hits=[]; break;
                 case "clearance": NavMesh.Edge=at=>.29f; break;
                 case "unknown clearance": NavMesh.Edge=at=>null; break;
                 case "pavement edge": NavMesh.PedestrianGround=(at,r)=>r>=1.9f ? at+new Vector3(0,0,1.5f) : null; break;
             }
             Stayed(s,p,c,"player-only ground needs positive evidence: "+bad);
-            var reason=bad switch { "lanes"=>"no lane data","road"=>"road surface","surface"=>"no ground collider","pavement edge"=>"NPC sample/alignment",_=>"clearance" };
+            var reason=bad switch { "lanes"=>"no lane data","road"=>"Roads layer","surface"=>"no ground collider","pavement edge"=>"NPC sample/alignment",_=>"clearance" };
             Check(Log.Lines.Any(x=>x.Contains(reason)),"rejection counted by reason "+reason);
         }
     }
@@ -331,8 +366,8 @@ class Harness {
         BuildingManager.IsInsideBuilding=false; TruckWindow.CurrentPhase=null;
         NavMesh.Ground=(p,r)=>p; NavMesh.PedestrianGround=(p,r)=>p;
         NavMesh.Route=p=>(true,NavMeshPathStatus.PathComplete); NavMesh.Paths.Clear(); NavMesh.Destinations.Clear();
-        QueueLine.Street=p=>null; TrafficLanes.Reads=0; TrafficLanes.Current=new(); Log.Lines.Clear();
-        NavMesh.Edge=p=>1f; Legality.Ground=p=>(false,"Pavement"); CartSelling.Notices.Clear(); CartQueueView.Flips.Clear();
+        Legality.Parking=p=>false; Legality.Crossing=false; TrafficLanes.Reads=0; TrafficLanes.Current=new(); Log.Lines.Clear();
+        NavMesh.Edge=p=>1f; Physics.Hits=[(new("Pavement",false),0)]; CartSelling.Notices.Clear(); CartQueueView.Flips.Clear();
         CartQueueView.Quiet.Clear(); CartQueueView.Shown.Clear(); TruckWindow.Entered.Clear();
         PlayerActivity.PlayerActivityUI.IsPanelOpen=false;
         PlayerHelper.PlayerController.transform.position=new(2,0,-2); NavMesh.Start=PlayerHelper.PlayerController.transform.position;
@@ -361,6 +396,37 @@ class Harness {
         Check(Log.Lines.Any(x=>x.Contains("side right") && x.Contains("side left")),"both counter sides tried: "+why);
     }
     static void Main() {
+        foreach(var width in new[]{2f,-1f}) {
+            var (s,p,c)=Setup();
+            TrafficLanes.Current.Unavailable=false;
+            TrafficLanes.Current.Distance=8;
+            Physics.Hits=[(new("BridgeConnectionGroundPlane",true,width),0)];
+            Stayed(s,p,c,"narrow or unreadable road collider with an aligned NPC mesh");
+        }
+        foreach(var industry in new[]{true,false}) foreach(var npc in new[]{true,false})
+        foreach(float? lane in new float?[]{null,0,3.25f,8}) {
+            var (s,p,c)=Setup();
+            var cart=industry ? new Vector3(-1439,.20f,-1068) : new Vector3(-2945.40f,-.19f,-1044.31f);
+            var y=industry ? .26f : .09f;
+            c.transform.position=cart;
+            CartQueueView.Window=null;
+            p.transform.position=NavMesh.Start=new(cart.x,y,cart.z+3);
+            Physics.Hits=industry ? [(new("BridgeConnectionGroundPlane",true),.20f)]
+                                  : [(new("Lower",false),-.72f),(new("RoadGroundPlane (3)",true),-.19f)];
+            TrafficLanes.Current.Unavailable=false;
+            TrafficLanes.Current.Distance=lane;
+            NavMesh.Ground=(at,r)=>Sample(at,r,new(cart.x-.85f,y,cart.z),new(cart.x+.85f,y,cart.z));
+            NavMesh.PedestrianGround=(at,r)=>npc ? at : null;
+            if(lane==8) {
+                s.Open(c);
+                Check(s.PlayerAt("cart") && CartServing.LastAttempt!.Ground==(npc ? WorkGround.Pedestrian : WorkGround.PlayerOnly),"regional ground: "+string.Join(" ",Log.Lines));
+                Check(CartQueueView.Quiet.Count==(npc ? 0 : 1),"only player-only service suppresses the queue");
+                s.Release("done");
+            } else {
+                Stayed(s,p,c,"shared plane in traffic or without same-level lane evidence");
+                Check(NavMesh.Destinations.Count==0,"no path to traffic");
+            }
+        }
         foreach(var side in new[]{1,-1}) foreach(var yaw in new[]{0f,.4f,1.5707964f,3.1415927f,4.712389f,-2.2f}) {
             var (stance,p,c)=Setup(side,yaw); var agent=p.Character.navmeshAgent;
             c.transform.position=new(3.5f,0,-7.25f); NavMesh.Start=p.transform.position;
@@ -433,14 +499,18 @@ class Harness {
         }
         // Positive pedestrian membership does not replace any of the queue's additional road exclusions.
         foreach(var reason in new[]{"parking lane","Crosswalk trigger","Roads layer","traffic lane / roadside strip"}) {
-            var (s,p,c)=Setup(); QueueLine.Street=at=>reason; TrafficLanes.Current.Unavailable=false;
+            var (s,p,c)=Setup(); TrafficLanes.Current.Unavailable=false;
+            TrafficLanes.Current.Distance=reason=="traffic lane / roadside strip" ? 3.25f : 8f;
+            Legality.Parking=at=>reason=="parking lane";
+            Legality.Crossing=reason=="Crosswalk trigger";
+            Physics.Hits=[(new("RoadGroundPlane",reason!="traffic lane / roadside strip",reason=="Roads layer" ? 2 : 100),0)];
             NavMesh.PedestrianGround=(at,r)=>null;
             Stayed(s,p,c,"street exclusion: "+reason);
             Check(NavMesh.Destinations.Count==0,"excluded road is rejected before path calculation, also as player-only ground");
             Check(Log.Lines.Any(x=>x.Contains("first street: "+reason)),"first street rejection named: "+reason);
         }
         {
-            var (s,p,c)=Setup(); QueueLine.Street=at=>MathF.Abs(at.z)<1.2f ? "parking lane" : null;
+            var (s,p,c)=Setup(); Legality.Parking=at=>MathF.Abs(at.z)<1.2f;
             Stayed(s,p,c,"no end fallback on either side");
         }
         {
@@ -466,7 +536,7 @@ class Harness {
                 case "NPC": NavMesh.PedestrianGround=(at,r)=>null; break;
                 case "NPC snap": NavMesh.PedestrianGround=(at,r)=>at+new Vector3(.3f,0,0); break;
                 case "player": NavMesh.Ground=(at,r)=>null; break;
-                case "street": QueueLine.Street=at=>"Crosswalk trigger"; break;
+                case "street": Legality.Crossing=true; break;
                 case "path": NavMesh.Route=at=>(true,NavMeshPathStatus.PathPartial); break;
             }
             Stayed(s,p,c,"all placements fail "+rejected,rejected=="path" ? "foodtrucks:notification_work_window_unreachable" : "foodtrucks:notification_work_window_no_spot");

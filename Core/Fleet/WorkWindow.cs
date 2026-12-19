@@ -36,7 +36,6 @@ namespace FoodTrucks.Core.Fleet
         NpcAlignment,
         NoLaneData,
         NoSurface,
-        RoadSurface,
         Clearance,
     }
 
@@ -122,8 +121,7 @@ namespace FoodTrucks.Core.Fleet
             }
             if (facts.NpcNearby || !facts.AllowPlayerOnly) return (null, GroundRejection.NpcAlignment);
             if (!facts.LanesKnown) return (null, GroundRejection.NoLaneData);
-            if (facts.SurfaceRoad == null) return (null, GroundRejection.NoSurface);
-            if (facts.SurfaceRoad == true) return (null, GroundRejection.RoadSurface);
+            if (!facts.HasSurface) return (null, GroundRejection.NoSurface);
             if (!(facts.Clearance is { } room) || room + 1e-6 < facts.AgentRadius) return (null, GroundRejection.Clearance);
             return (WorkGround.PlayerOnly, GroundRejection.None);
         }
@@ -136,7 +134,6 @@ namespace FoodTrucks.Core.Fleet
                 case GroundRejection.NpcAlignment: return "NPC sample/alignment";
                 case GroundRejection.NoLaneData: return "player-only: no lane data";
                 case GroundRejection.NoSurface: return "player-only: no ground collider";
-                case GroundRejection.RoadSurface: return "player-only: road surface";
                 case GroundRejection.Clearance: return "player-only: clearance";
                 default: return "none";
             }
@@ -166,7 +163,7 @@ namespace FoodTrucks.Core.Fleet
         public bool NpcNearby { get; set; }
         public bool AllowPlayerOnly { get; set; }
         public bool LanesKnown { get; set; }
-        public bool? SurfaceRoad { get; set; }
+        public bool HasSurface { get; set; }
         public double? Clearance { get; set; }
         public double AgentRadius { get; set; }
     }
@@ -261,6 +258,9 @@ namespace FoodTrucks.Core.Fleet
     {
         public const double AboveMetres = 0.3;
         public const double BelowMetres = 0.35;
+
+        public static bool SharedGroundPlane(double? laneMetres, bool spansRoadside) =>
+            spansRoadside && laneMetres is { } distance && distance > HatchSide.RoadsideMetres && !double.IsInfinity(distance);
 
         public static int? SurfaceIndex(double pointY, IReadOnlyList<double> hitHeights)
         {

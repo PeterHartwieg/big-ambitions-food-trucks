@@ -55,7 +55,7 @@ namespace FoodTrucks
         internal static WorkGround? Ground(Vector3 p, TrafficLanes lanes, PlacementTally tally, float radius, NavMeshQueryFilter filter)
         {
             var facts = new GroundFacts { AllowPlayerOnly = tally.PlayerOnly, AgentRadius = radius };
-            facts.Street = QueueLine.OnStreet(p, lanes, out var detail);
+            facts.Street = QueueLine.OnStreet(p, lanes, out var detail, out var hasSurface);
             if (facts.Street == null)
             {
                 var npc = Extensions.NavMeshHelper.NpcNavMeshFilter;
@@ -73,7 +73,7 @@ namespace FoodTrucks
                     if (!facts.NpcNearby)
                     {
                         facts.LanesKnown = !lanes.Unavailable;
-                        facts.SurfaceRoad = Legality.Surface(p).Road;
+                        facts.HasSurface = hasSurface;
                         facts.Clearance = NavMesh.FindClosestEdge(p, out var edge, filter) ? edge.distance : (double?)null;
                     }
                 }

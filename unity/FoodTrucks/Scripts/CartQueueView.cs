@@ -809,22 +809,26 @@ namespace FoodTrucks
             return hit.position;
         }
 
-        internal static string? OnStreet(Vector3 position, TrafficLanes lanes) => OnStreet(position, lanes, out _);
+        internal static string? OnStreet(Vector3 position, TrafficLanes lanes) => OnStreet(position, lanes, out _, out _);
 
-        internal static string? OnStreet(Vector3 position, TrafficLanes lanes, out string? detail)
+        internal static string? OnStreet(Vector3 position, TrafficLanes lanes, out string? detail, out bool hasSurface)
         {
             detail = null;
+            hasSurface = false;
             if (Legality.InParkingLane(position)) return "parking lane";
             if (Legality.NearCrosswalk(position, 0.5f)) return "Crosswalk trigger";
-            if (Legality.RoadSurface(position, out var road))
-            {
-                detail = road;
-                return "Roads layer";
-            }
-            if (lanes.SurfaceNearest(position) is { } lane && lane.Distance <= HatchSide.RoadsideMetres)
+            var nearest = lanes.SurfaceNearest(position);
+            if (nearest is { } lane && lane.Distance <= HatchSide.RoadsideMetres)
             {
                 detail = $"{lane.Distance:F2} m from lane segment {lane.A}-{lane.B}";
                 return "traffic lane / roadside strip";
+            }
+            var surface = Legality.Surface(position);
+            hasSurface = surface.Road.HasValue;
+            if (surface.Road == true && !StreetSurface.SharedGroundPlane(nearest?.Distance, surface.SpansRoadside))
+            {
+                detail = $"{surface.Name}, {(surface.SpansRoadside ? "no same-level lane reading" : "limited ground span")}";
+                return "Roads layer";
             }
             return null;
         }

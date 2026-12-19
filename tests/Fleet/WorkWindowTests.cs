@@ -118,7 +118,7 @@ public class WorkWindowTests
 
     private static GroundFacts PlayerOnly() => new GroundFacts
     {
-        AllowPlayerOnly = true, LanesKnown = true, SurfaceRoad = false, Clearance = 0.6, AgentRadius = 0.3,
+        AllowPlayerOnly = true, LanesKnown = true, HasSurface = true, Clearance = 0.6, AgentRadius = 0.3,
     };
 
     [Fact]
@@ -172,12 +172,8 @@ public class WorkWindowTests
         Assert.Equal(((WorkGround?)null, GroundRejection.NoLaneData), WorkWindow.Ground(lanes));
 
         var nothing = PlayerOnly();
-        nothing.SurfaceRoad = null;
+        nothing.HasSurface = false;
         Assert.Equal(((WorkGround?)null, GroundRejection.NoSurface), WorkWindow.Ground(nothing));
-
-        var road = PlayerOnly();
-        road.SurfaceRoad = true;
-        Assert.Equal(((WorkGround?)null, GroundRejection.RoadSurface), WorkWindow.Ground(road));
 
         var tight = PlayerOnly();
         tight.Clearance = 0.29;
@@ -230,6 +226,28 @@ public class WorkWindowTests
         Assert.Equal(WorkWindow.NativeNoEnergyKey, attempt.Fail(WorkWindowRefusal.NoEnergy));
         Assert.Null(attempt.Fail(WorkWindowRefusal.WorkNotStarted));
         Assert.Equal("no_energy", attempt.Outcome);
+    }
+
+    [Theory]
+    [InlineData(null, true, false)]
+    [InlineData(double.NaN, true, false)]
+    [InlineData(double.PositiveInfinity, true, false)]
+    [InlineData(0.0, true, false)]
+    [InlineData(1.75, true, false)]
+    [InlineData(3.25, true, false)]
+    [InlineData(3.26, true, true)]
+    [InlineData(12.0, false, false)]
+    public void OnlyBroadRoadPlanesClearOfKnownTrafficCanBeShared(double? distance, bool broad, bool expected)
+    {
+        Assert.Equal(expected, StreetSurface.SharedGroundPlane(distance, broad));
+    }
+
+    [Fact]
+    public void RegionalPlayerHeightsSelectTheUpperRoadPlane()
+    {
+        Assert.Equal(0, StreetSurface.SurfaceIndex(0.26, new[] { 0.20 }));
+        Assert.Equal(1, StreetSurface.SurfaceIndex(0.09, new[] { -0.72, -0.19 }));
+        Assert.Null(StreetSurface.SurfaceIndex(0.09, new[] { -0.72 }));
     }
 
     [Fact]
