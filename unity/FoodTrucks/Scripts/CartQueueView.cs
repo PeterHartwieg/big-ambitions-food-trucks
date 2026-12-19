@@ -93,6 +93,23 @@ namespace FoodTrucks
             return side.HasValue ? (side.Value, line.WindowPlace) : ((int, Vector3?)?)null;
         }
 
+        internal static (int Side, Vector3? Window)? FlipServing(VehicleController controller, int side)
+        {
+            var self = instance;
+            var vehicle = StreetSales.Find(FoodTrucksSession.CurrentState, controller.vehicleInstance.id);
+            if (self == null || !self.enabled || Suspended || vehicle?.IsOpen != true || vehicle.Service == null ||
+                DemandData.Rules == null) return null;
+            if (self.lines.TryGetValue(vehicle.VehicleId, out var old))
+            {
+                Log.Info($"Queue view: cart {vehicle.VehicleId}: the player only fits behind the other side; laying the line out on the {(side > 0 ? "right" : "left")}.");
+                old.Destroy("serving side flipped");
+                WindowCrew.Remove(vehicle.VehicleId);
+                self.lines.Remove(vehicle.VehicleId);
+            }
+            var line = self.CreateLine(vehicle, controller, CartStance.Side(side));
+            return (CartStance.Side(side), line.WindowPlace);
+        }
+
         public static IReadOnlyList<Vector3>? PlacesOf(string vehicleId) =>
             instance != null && instance.lines.TryGetValue(vehicleId, out var line) && line.HasPlaces ? line.Places : null;
 
@@ -233,15 +250,21 @@ namespace FoodTrucks
                 }
                 else Retire(vehicle.VehicleId);
             }
+            return CreateLine(vehicle, controller, null);
+        }
+
+        private QueueLine CreateLine(VehicleState vehicle, VehicleController controller, int? forcedSide)
+        {
             var rules = DemandData.Rules!;
             var kind = FoodTrucksMod.KindOf(controller.vehicleInstance?.vehicleTypeName) ?? "cart";
             var limit = rules.Service.QueueLimit(kind, rules.Queue.MaxQueue);
-            var line = QueueLine.Create(vehicle.VehicleId, controller.transform, limit, vehicle.Service!, WindowShape.For(kind));
+            var line = QueueLine.Create(vehicle.VehicleId, controller.transform, limit, vehicle.Service!, WindowShape.For(kind), forcedSide);
             line.OnSpawned = () => spawnedTotal++;
             var id = vehicle.VehicleId;
             line.Paid = customer => CartSelling.Paid(id, customer);
             lines[id] = line;
             if (line.Side != 0) lastSides[id] = (vehicle.Service!, line.Side);
+            else if (forcedSide is { } forced) lastSides[id] = (vehicle.Service!, forced);
             VehicleDisplays.QueueChanged();
             return line;
         }
@@ -352,9 +375,9 @@ namespace FoodTrucks
         public int Count => people.Count + leaving.Count;
         public bool Finished => Count == 0 || Time.time - closedAt > ClosingSeconds;
 
-        public static QueueLine Create(string vehicleId, Transform cart, int queueLimit, ServiceState service, WindowShape shape)
+        public static QueueLine Create(string vehicleId, Transform cart, int queueLimit, ServiceState service, WindowShape shape, int? forcedSide = null)
         {
-            var (places, look, ends, detail, side, lanes) = Layout(cart, queueLimit + 1 + ExtraPlaces, shape);
+            var (places, look, ends, detail, side, lanes) = Layout(cart, queueLimit + 1 + ExtraPlaces, shape, forcedSide);
             var root = new GameObject("FoodTrucks.Queue." + vehicleId);
             root.AddComponent<QueueLineRoot>();
             Log.Info($"Queue view: line at {KindOf(vehicleId)} {vehicleId}: {detail}.");
@@ -612,7 +635,7 @@ namespace FoodTrucks
             return lanes == null ? null : WayIn(wanted, position, QueuePerson.PedestrianFilter, lanes, new NavMeshPath(), new Rejections());
         }
 
-        private static (List<Vector3> Places, Vector3 Look, List<Vector3> Ends, string Detail, int Side, TrafficLanes Lanes) Layout(Transform cart, int count, WindowShape shape)
+        private static (List<Vector3> Places, Vector3 Look, List<Vector3> Ends, string Detail, int Side, TrafficLanes Lanes) Layout(Transform cart, int count, WindowShape shape, int? forcedSide)
         {
             var forward = Direction(cart.forward);
             var right = Direction(cart.right);
@@ -622,7 +645,7 @@ namespace FoodTrucks
             var rejected = new Rejections();
             var lanes = TrafficLanes.Near(center, 30f);
 
-            var sides = shape.Sides.Where(side =>
+            var sides = forcedSide is { } forced ? new[] { forced } : shape.Sides.Where(side =>
             {
                 if (shape != WindowShape.For("cart") || CartGroundPlacement.Find(cart, side, 0.3f,
                     CartStance.Server(side, along: workAlong), filter, lanes, _ => true, out _, out _, out _)) return true;
@@ -747,12 +770,23 @@ namespace FoodTrucks
             return hit.position;
         }
 
-        internal static string? OnStreet(Vector3 position, TrafficLanes lanes)
+        internal static string? OnStreet(Vector3 position, TrafficLanes lanes) => OnStreet(position, lanes, out _);
+
+        internal static string? OnStreet(Vector3 position, TrafficLanes lanes, out string? detail)
         {
+            detail = null;
             if (Legality.InParkingLane(position)) return "parking lane";
             if (Legality.NearCrosswalk(position, 0.5f)) return "Crosswalk trigger";
-            if (Legality.RoadBelow(position)) return "Roads layer";
-            if (lanes.Distance(position) <= HatchSide.RoadsideMetres) return "traffic lane / roadside strip";
+            if (Legality.RoadSurface(position, out var road))
+            {
+                detail = road;
+                return "Roads layer";
+            }
+            if (lanes.SurfaceNearest(position) is { } lane && lane.Distance <= HatchSide.RoadsideMetres)
+            {
+                detail = $"{lane.Distance:F2} m from lane segment {lane.A}-{lane.B}";
+                return "traffic lane / roadside strip";
+            }
             return null;
         }
 

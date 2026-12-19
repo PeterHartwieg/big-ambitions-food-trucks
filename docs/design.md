@@ -53,6 +53,7 @@ Food Trucks is a public Workshop mod for Big Ambitions that adds street food as 
 ### Serving and money
 
 - The player serves from a held cart stance or a truck hatch. Walking away stops service, and "Work the window" returns to the stance.
+- The cart stance is behind the counter, on the queue side's opposite. When only the other side fits, the visible queue moves there. Where the NPC NavMesh is missing, the player may still stand on safe pavement (player NavMesh, complete path, clearance, lane data and a non-road surface, off streets, parking lanes and crosswalks); customers are then statistical. Crew and visible customers still need the NPC NavMesh. Every failed attempt gives exactly one notice naming the reason.
 - Native fast-forward, the work skip and needs drain all run while serving. Core's sale clock still steps minute by minute, so a skip or fast-forward books the same sales as real time, never twice.
 - Every window sale, player or crew, goes into one saved pot per vehicle and calendar day. It settles once in the game's midnight processing and is booked on the day it was sold. No sale changes the balance directly.
 - Sales, stock cost, tax and the day summary are recorded once at sale time. Settlement never records revenue again.

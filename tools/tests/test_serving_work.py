@@ -115,6 +115,33 @@ class ServingWorkTests(unittest.TestCase):
         for _ in range(15): self.mock.tick()
         self.assertFalse(self.mock.time_skip)
 
+    def test_work_window_reply_and_state_are_honest_about_refusals(self):
+        v = self.window()
+        self.mock.operate(v, 'stop_work')
+        reply = self.mock.call('vehicle', {'id': v['id'], 'op': 'work_window'})
+        self.assertTrue(reply['done'])
+        attempt = self.mock.read_state()['player']['work_window']
+        self.assertEqual((attempt['outcome'], attempt['at_window'], attempt['notice']), ('working', True, None))
+        self.mock.operate(v, 'stop_work')
+        for why, setup in (('no_energy', lambda: self.mock.state['player']['needs'].update(energy=0)),
+                           ('no_safe_spot', lambda: setattr(self.mock, 'cart_serving_safe', lambda vehicle, point: False)),
+                           ('stale_click', lambda: v.update(open=False))):
+            with self.subTest(why=why):
+                setup()
+                reply = self.mock.call('vehicle', {'id': v['id'], 'op': 'work_window'})
+                self.assertFalse(reply['done'])
+                self.assertEqual(reply['why'], why)
+                self.assertEqual(len(reply['notices']), 1)
+                state = self.mock.read_state()['player']
+                self.assertIsNone(state['work'])
+                self.assertEqual(state['work_window']['outcome'], why)
+                self.assertFalse(state['work_window']['at_window'])
+                self.assertEqual(state['work_window']['notice'], reply['notices'][0])
+                self.mock.state['player']['needs']['energy'] = 100
+                self.mock.cart_serving_safe = lambda vehicle, point: True
+        with self.assertRaisesRegex(ValueError, 'back_to_hatch'):
+            self.mock.operate(self.mock.spawn('truck'), 'work_window')
+
     def test_blind_play_uses_only_native_vehicle_controls_and_waits_for_skip(self):
         v = self.window()
         mock = self.mock

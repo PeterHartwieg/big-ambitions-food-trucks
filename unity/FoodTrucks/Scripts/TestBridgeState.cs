@@ -121,6 +121,7 @@ namespace FoodTrucks
                     ["fast_forward"] = InstanceBehavior<UI.UIs>.Instance?.gameSpeed?.isFastForwarding ?? false,
                     ["time_skip"] = ServingWork.IsSkipping(work.VehicleId), ["stock_read_only"] = true,
                 },
+                ["work_window"] = WorkWindowState(),
                 ["activity"] = activity,
                 ["clock_held_by"] = TestBridgeCommands.ClockHeldBy(),
                 ["x"] = Round(position.x), ["y"] = Round(position.y), ["z"] = Round(position.z), ["heading"] = Round(heading),
@@ -133,6 +134,22 @@ namespace FoodTrucks
                 ["homes"] = TestBridgeCommands.Homes(),
                 ["riding"] = TaxiSystem.IsTraveling,
                 ["needs"] = TestBridgeCommands.Needs(game),
+            };
+        }
+
+        private static JObject? WorkWindowState()
+        {
+            if (!(CartServing.LastAttempt is { } tried)) return null;
+            return new JObject
+            {
+                ["vehicle"] = tried.VehicleId,
+                ["outcome"] = tried.Outcome,
+                ["notice_key"] = tried.Notice,
+                ["notice"] = tried.Notice == null ? null : Notices.Text(tried.Notice, null),
+                ["ground"] = tried.Ground is { } ground ? WorkWindow.Code(ground) : null,
+                ["side"] = tried.Side is { } side ? side > 0 ? "right" : "left" : null,
+                ["flipped"] = tried.Flipped,
+                ["at_window"] = CartSelling.PlayerAtServingSpot(tried.VehicleId),
             };
         }
 

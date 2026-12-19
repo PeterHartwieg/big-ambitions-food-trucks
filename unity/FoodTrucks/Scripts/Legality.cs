@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using FoodTrucks.Core.Commissary;
+using FoodTrucks.Core.Fleet;
 using Helpers;
 using UnityEngine;
 
@@ -249,6 +250,35 @@ namespace FoodTrucks
                 var t = under.Value.Collider.transform;
                 return new[] { ((double)t.forward.x, (double)t.forward.z), ((double)t.right.x, (double)t.right.z) };
             }
+        }
+
+        private static readonly RaycastHit[] surfaceHits = new RaycastHit[16];
+
+        public static (bool? Road, string? Name) Surface(Vector3 position)
+        {
+            try
+            {
+                var count = Physics.RaycastNonAlloc(position + Vector3.up * 0.5f, Vector3.down, surfaceHits, 0.5f + (float)StreetSurface.BelowMetres + 0.05f,
+                    ~0, QueryTriggerInteraction.Ignore);
+                var heights = new List<double>();
+                var found = new List<(bool Road, string Name)>();
+                for (var i = 0; i < count; i++)
+                {
+                    var c = surfaceHits[i].collider;
+                    if (c == null || c.GetComponentInParent<UnityEngine.AI.NavMeshAgent>() != null || c.GetComponentInParent<VehicleController>() != null) continue;
+                    heights.Add(surfaceHits[i].point.y);
+                    found.Add((c.gameObject.layer == LayerHelper.RoadsLayerIndex, c.name));
+                }
+                return StreetSurface.SurfaceIndex(position.y, heights) is { } index ? ((bool?)found[index].Road, (string?)found[index].Name) : ((bool?)null, (string?)null);
+            }
+            catch (Exception) { return (null, null); }
+        }
+
+        public static bool RoadSurface(Vector3 position, out string? name)
+        {
+            var (road, surface) = Surface(position);
+            name = surface;
+            return road == true;
         }
 
         public static bool RoadBelow(Vector3 position)

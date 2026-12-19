@@ -37,11 +37,28 @@ namespace FoodTrucks
         {
             if (active is CartWorkActivity cart && (!stance.PlayerAt(cart.VehicleId) || Current != cart || SaveGameManager.Current.Energy <= 0))
                 cart.Finish();
-            if (active == null && stance.VehicleId is { } id && !PlayerActivityUI.IsPanelOpen && !CartSelling.Skipping && SaveGameManager.Current.Energy > 0)
+            if (active == null && stance.VehicleId is { } id && !PlayerActivityUI.IsPanelOpen && !CartSelling.Skipping)
             {
+                if (WorkWindow.AtStart(SaveGameManager.Current.Energy, true, true) == WorkWindowRefusal.NoEnergy)
+                {
+                    stance.StartFailed(WorkWindowRefusal.NoEnergy);
+                    return;
+                }
                 var activity = new CartWorkActivity(id, () => stance.Release("stopped working"));
-                PlayerActivityUI.Show(activity);
-                if (Panel?.GetCurrentActivity == activity) Start(activity);
+                try { PlayerActivityUI.Show(activity); }
+                catch (Exception)
+                {
+                    stance.StartFailed(WorkWindowRefusal.WorkNotStarted);
+                    throw;
+                }
+                var shown = Panel?.GetCurrentActivity == activity;
+                if (shown) Start(activity);
+                if (shown && active == activity) stance.Started();
+                else
+                {
+                    stance.StartFailed(WorkWindowRefusal.WorkNotStarted);
+                    return;
+                }
             }
             if (active is CartWorkActivity starting)
             {

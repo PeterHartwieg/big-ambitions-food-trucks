@@ -1,0 +1,309 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace FoodTrucks.Core.Fleet
+{
+    public enum WorkWindowRefusal
+    {
+        None,
+        StaleClick,
+        PlayerBusy,
+        NoEnergy,
+        NoSafeSpot,
+        Unreachable,
+        MoveFailed,
+        WorkNotStarted,
+    }
+
+    public enum WorkGround
+    {
+        Pedestrian,
+        PlayerOnly,
+    }
+
+    public enum SpotRejection
+    {
+        None,
+        Geometry,
+        Height,
+    }
+
+    public enum GroundRejection
+    {
+        None,
+        Street,
+        NpcAlignment,
+        NoLaneData,
+        NoSurface,
+        RoadSurface,
+        Clearance,
+    }
+
+    public static class WorkWindow
+    {
+        public const string NativeNoEnergyKey = "notificationui_notification_insufficient_energy";
+
+        public const double MinBehindExtraMetres = 0.50;
+        public const double MaxBehindMetres = 1.5;
+        public const double MaxRiseMetres = 0.5;
+        public const double FallbackMetres = 3.0;
+
+        public const double NpcSampleMetres = 0.5;
+        public const double NpcAlignMetres = 0.10;
+        public const double NpcRiseMetres = 0.3;
+        public const double NpcNearbyMetres = 2.0;
+
+        public static string NoticeKey(WorkWindowRefusal why)
+        {
+            switch (why)
+            {
+                case WorkWindowRefusal.StaleClick: return "foodtrucks:notification_work_window_stale";
+                case WorkWindowRefusal.PlayerBusy: return "foodtrucks:notification_work_window_busy";
+                case WorkWindowRefusal.NoEnergy: return NativeNoEnergyKey;
+                case WorkWindowRefusal.NoSafeSpot: return "foodtrucks:notification_work_window_no_spot";
+                case WorkWindowRefusal.Unreachable: return "foodtrucks:notification_work_window_unreachable";
+                case WorkWindowRefusal.MoveFailed: return "foodtrucks:notification_work_window_move_failed";
+                case WorkWindowRefusal.WorkNotStarted: return "foodtrucks:notification_work_window_not_started";
+                default: throw new ArgumentOutOfRangeException(nameof(why), why, "Only a refusal has a notice.");
+            }
+        }
+
+        public static string Code(WorkWindowRefusal why)
+        {
+            switch (why)
+            {
+                case WorkWindowRefusal.None: return "none";
+                case WorkWindowRefusal.StaleClick: return "stale_click";
+                case WorkWindowRefusal.PlayerBusy: return "player_busy";
+                case WorkWindowRefusal.NoEnergy: return "no_energy";
+                case WorkWindowRefusal.NoSafeSpot: return "no_safe_spot";
+                case WorkWindowRefusal.Unreachable: return "unreachable";
+                case WorkWindowRefusal.MoveFailed: return "move_failed";
+                case WorkWindowRefusal.WorkNotStarted: return "work_not_started";
+                default: throw new ArgumentOutOfRangeException(nameof(why), why, null);
+            }
+        }
+
+        public static string Code(WorkGround ground) => ground == WorkGround.PlayerOnly ? "player_only" : "pedestrian";
+
+        public static WorkWindowRefusal Before(bool cartOpen, bool alreadyThere, bool playerFree, double energy)
+        {
+            if (!cartOpen || alreadyThere) return WorkWindowRefusal.StaleClick;
+            if (!playerFree) return WorkWindowRefusal.PlayerBusy;
+            if (double.IsNaN(energy) || energy <= 0) return WorkWindowRefusal.NoEnergy;
+            return WorkWindowRefusal.None;
+        }
+
+        public static WorkWindowRefusal AtStart(double energy, bool shown, bool started)
+        {
+            if (double.IsNaN(energy) || energy <= 0) return WorkWindowRefusal.NoEnergy;
+            return shown && started ? WorkWindowRefusal.None : WorkWindowRefusal.WorkNotStarted;
+        }
+
+        public static SpotRejection Spot(double behind, double along, double rise, double fromWanted, double clearance)
+        {
+            if (double.IsNaN(behind) || double.IsNaN(along) || double.IsNaN(rise) || double.IsNaN(fromWanted)) return SpotRejection.Geometry;
+            if (behind < clearance - 0.01 || behind > MaxBehindMetres || Math.Abs(along) > CartStance.AcrossMetres || fromWanted > FallbackMetres)
+                return SpotRejection.Geometry;
+            if (Math.Abs(rise) > MaxRiseMetres) return SpotRejection.Height;
+            return SpotRejection.None;
+        }
+
+        public static double Clearance(double agentRadius) => MinBehindExtraMetres + agentRadius;
+
+        public static (WorkGround? Ground, GroundRejection Why) Ground(GroundFacts facts)
+        {
+            if (facts.Street != null) return (null, GroundRejection.Street);
+            if (facts.NpcFlat is { } flat && facts.NpcRise is { } rise)
+            {
+                if (flat <= NpcAlignMetres && Math.Abs(rise) <= NpcRiseMetres) return (WorkGround.Pedestrian, GroundRejection.None);
+                return (null, GroundRejection.NpcAlignment);
+            }
+            if (facts.NpcNearby || !facts.AllowPlayerOnly) return (null, GroundRejection.NpcAlignment);
+            if (!facts.LanesKnown) return (null, GroundRejection.NoLaneData);
+            if (facts.SurfaceRoad == null) return (null, GroundRejection.NoSurface);
+            if (facts.SurfaceRoad == true) return (null, GroundRejection.RoadSurface);
+            if (!(facts.Clearance is { } room) || room + 1e-6 < facts.AgentRadius) return (null, GroundRejection.Clearance);
+            return (WorkGround.PlayerOnly, GroundRejection.None);
+        }
+
+        public static string Describe(GroundRejection why)
+        {
+            switch (why)
+            {
+                case GroundRejection.Street: return "street";
+                case GroundRejection.NpcAlignment: return "NPC sample/alignment";
+                case GroundRejection.NoLaneData: return "player-only: no lane data";
+                case GroundRejection.NoSurface: return "player-only: no ground collider";
+                case GroundRejection.RoadSurface: return "player-only: road surface";
+                case GroundRejection.Clearance: return "player-only: clearance";
+                default: return "none";
+            }
+        }
+
+        public static SideChoice<T> ChooseSide<T>(int preferredSide, bool queueShown, Func<int, SideTry<T>> trySide)
+        {
+            var first = CartStance.Side(preferredSide);
+            var tries = new List<SideTry<T>>();
+            foreach (var side in new[] { first, -first })
+            {
+                var attempt = trySide(side);
+                tries.Add(new SideTry<T>(side, attempt.Found, attempt.Spot, attempt.Found ? WorkWindowRefusal.None : attempt.Refusal));
+                if (attempt.Found)
+                    return new SideChoice<T>(side, side != first && queueShown, attempt.Spot, WorkWindowRefusal.None, tries);
+            }
+            var refusal = tries.Any(t => t.Refusal == WorkWindowRefusal.Unreachable) ? WorkWindowRefusal.Unreachable : WorkWindowRefusal.NoSafeSpot;
+            return new SideChoice<T>(first, false, default, refusal, tries);
+        }
+    }
+
+    public sealed class GroundFacts
+    {
+        public string? Street { get; set; }
+        public double? NpcFlat { get; set; }
+        public double? NpcRise { get; set; }
+        public bool NpcNearby { get; set; }
+        public bool AllowPlayerOnly { get; set; }
+        public bool LanesKnown { get; set; }
+        public bool? SurfaceRoad { get; set; }
+        public double? Clearance { get; set; }
+        public double AgentRadius { get; set; }
+    }
+
+    public readonly struct SideTry<T>
+    {
+        public SideTry(int side, bool found, T? spot, WorkWindowRefusal refusal)
+        {
+            Side = side;
+            Found = found;
+            Spot = spot;
+            Refusal = refusal;
+        }
+
+        public int Side { get; }
+        public bool Found { get; }
+        public T? Spot { get; }
+        public WorkWindowRefusal Refusal { get; }
+
+        public static SideTry<T> At(T spot) => new SideTry<T>(0, true, spot, WorkWindowRefusal.None);
+
+        public static SideTry<T> Refused(WorkWindowRefusal why)
+        {
+            if (why != WorkWindowRefusal.NoSafeSpot && why != WorkWindowRefusal.Unreachable)
+                throw new ArgumentOutOfRangeException(nameof(why), why, "A side is refused for no safe spot or an unreachable one.");
+            return new SideTry<T>(0, false, default, why);
+        }
+    }
+
+    public sealed class SideChoice<T>
+    {
+        public SideChoice(int side, bool flipped, T? spot, WorkWindowRefusal refusal, IReadOnlyList<SideTry<T>> tries)
+        {
+            Side = side;
+            Flipped = flipped;
+            Spot = spot;
+            Refusal = refusal;
+            Tries = tries;
+        }
+
+        public int Side { get; }
+        public bool Flipped { get; }
+        public T? Spot { get; }
+        public WorkWindowRefusal Refusal { get; }
+        public bool Found => Refusal == WorkWindowRefusal.None;
+        public IReadOnlyList<SideTry<T>> Tries { get; }
+    }
+
+    public sealed class WorkWindowAttempt
+    {
+        public WorkWindowAttempt(string vehicleId) => VehicleId = vehicleId;
+
+        public string VehicleId { get; }
+        public WorkWindowRefusal Refusal { get; private set; }
+        public bool Placed { get; private set; }
+        public bool Started { get; private set; }
+        public WorkGround? Ground { get; private set; }
+        public int? Side { get; private set; }
+        public bool Flipped { get; private set; }
+        public string? Notice { get; private set; }
+        public bool Finished => Refusal != WorkWindowRefusal.None || Started;
+
+        public string? Fail(WorkWindowRefusal why)
+        {
+            if (why == WorkWindowRefusal.None) throw new ArgumentOutOfRangeException(nameof(why), why, "A failure needs a reason.");
+            if (Finished) return null;
+            Refusal = why;
+            Notice = WorkWindow.NoticeKey(why);
+            return Notice;
+        }
+
+        public void Place(WorkGround ground, int side, bool flipped)
+        {
+            if (Finished) throw new InvalidOperationException("This attempt has ended.");
+            Placed = true;
+            Ground = ground;
+            Side = CartStance.Side(side);
+            Flipped = flipped;
+        }
+
+        public bool Start()
+        {
+            if (Finished || !Placed) return false;
+            Started = true;
+            return true;
+        }
+
+        public string Outcome => Started ? "working" : Refusal != WorkWindowRefusal.None ? WorkWindow.Code(Refusal) : Placed ? "placed" : "pending";
+    }
+
+    public static class StreetSurface
+    {
+        public const double AboveMetres = 0.3;
+        public const double BelowMetres = 0.35;
+
+        public static int? SurfaceIndex(double pointY, IReadOnlyList<double> hitHeights)
+        {
+            int? best = null;
+            for (var i = 0; i < hitHeights.Count; i++)
+            {
+                var y = hitHeights[i];
+                if (double.IsNaN(y) || y > pointY + AboveMetres) continue;
+                if (best == null || y > hitHeights[best.Value]) best = i;
+            }
+            return best is { } index && pointY - hitHeights[index] <= BelowMetres ? best : null;
+        }
+
+        public static bool? RoadIsSurface(double pointY, IReadOnlyList<(double Y, bool Road)> hits)
+        {
+            var index = SurfaceIndex(pointY, hits.Select(h => h.Y).ToList());
+            return index is { } i ? hits[i].Road : (bool?)null;
+        }
+    }
+
+    public static class LaneGeometry
+    {
+        public const double SurfaceHeightMetres = 1.5;
+
+        public static (double Distance, int Segment)? Nearest((double X, double Y, double Z) point,
+            IReadOnlyList<((double X, double Y, double Z) A, (double X, double Y, double Z) B)> segments, double maxHeight = SurfaceHeightMetres)
+        {
+            (double, int)? best = null;
+            for (var i = 0; i < segments.Count; i++)
+            {
+                var (a, b) = segments[i];
+                var abx = b.X - a.X;
+                var abz = b.Z - a.Z;
+                var length = abx * abx + abz * abz;
+                var t = length > 1e-6 ? Math.Max(0, Math.Min(1, ((point.X - a.X) * abx + (point.Z - a.Z) * abz) / length)) : 0;
+                var y = a.Y + (b.Y - a.Y) * t;
+                if (Math.Abs(y - point.Y) > maxHeight) continue;
+                var dx = a.X + abx * t - point.X;
+                var dz = a.Z + abz * t - point.Z;
+                var d = Math.Sqrt(dx * dx + dz * dz);
+                if (best == null || d < best.Value.Item1) best = (d, i);
+            }
+            return best;
+        }
+    }
+}

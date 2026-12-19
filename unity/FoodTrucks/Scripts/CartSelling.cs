@@ -182,7 +182,18 @@ namespace FoodTrucks
 
         internal static void WorkCart(VehicleController controller)
         {
-            if (CanWorkCart(controller.vehicleInstance)) instance!.cartServing.Open(controller);
+            var cart = controller.vehicleInstance;
+            if (instance == null || cart == null) return;
+            if (CanWorkCart(cart))
+            {
+                instance.cartServing.Open(controller);
+                return;
+            }
+            var open = CartDemand.KindOf(cart) == "cart" && StreetSales.Find(FoodTrucksSession.CurrentState, cart.id)?.IsOpen == true;
+            var why = WorkWindow.Before(open, instance.cartServing.PlayerAt(cart.id), false, SaveGameManager.Current?.Energy ?? 0f);
+            instance.cartServing.Refuse(cart.id, why, open
+                ? $"open, at its window {instance.cartServing.PlayerAt(cart.id)}, panel open {PlayerActivity.PlayerActivityUI.IsPanelOpen}, in vehicle {SaveGameManager.Current?.ActiveVehicleId ?? "none"}, skipping {Skipping}"
+                : "the cart is no longer open");
         }
 
         private void Open(VehicleController controller)

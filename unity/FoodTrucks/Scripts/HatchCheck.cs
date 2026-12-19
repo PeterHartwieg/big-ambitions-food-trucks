@@ -170,6 +170,17 @@ namespace FoodTrucks
             return best;
         }
 
+        private List<((double X, double Y, double Z) A, (double X, double Y, double Z) B)>? solid;
+
+        public (float Distance, Vector3 A, Vector3 B)? SurfaceNearest(Vector3 point)
+        {
+            if (segments.Count == 0) return null;
+            solid ??= segments.Select(s => (((double)s.A.x, (double)s.A.y, (double)s.A.z), ((double)s.B.x, (double)s.B.y, (double)s.B.z))).ToList();
+            if (!(LaneGeometry.Nearest((point.x, point.y, point.z), solid) is { } found)) return null;
+            var (a, b) = segments[found.Segment];
+            return ((float)found.Distance, a, b);
+        }
+
         public (Vector3 Point, Vector3 Direction)? Nearest(Vector3 point)
         {
             (Vector3, Vector3)? found = null;

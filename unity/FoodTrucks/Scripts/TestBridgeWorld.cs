@@ -995,9 +995,10 @@ namespace FoodTrucks
                         break;
                     }
                     case "work_window":
-                        if (!CartSelling.CanWorkCart(vehicle)) throw new BridgeError("Work the window needs an open cart and the player free on foot.");
+                        if (CartDemand.KindOf(vehicle) != "cart") throw new BridgeError("Work the window is a cart's button; a truck uses back_to_hatch.");
                         CartSelling.WorkCart(Spawned(vehicle));
-                        workAccepted = true;
+                        workAccepted = CartSelling.PlayerAtServingSpot(id);
+                        if (!workAccepted) why = CartServing.LastAttempt is { } tried && tried.VehicleId == id ? tried.Outcome : "no attempt recorded";
                         break;
                     case "stop_work":
                         if (ServingWork.Current?.VehicleId != id) throw new BridgeError("The player is not working this window.");

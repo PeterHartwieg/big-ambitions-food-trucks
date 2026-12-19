@@ -27,6 +27,7 @@ class CartWindowAlignmentTests(unittest.TestCase):
         reject = block(source, 'private sealed class Rejections')
         layout = block(source, 'private static (List<Vector3> Places,')
         ensure = block(source, 'private QueueLine EnsureLine(')
+        create = block(source, 'private QueueLine CreateLine(')
         side = block(source, 'public static int? QueueSide(')
         with tempfile.TemporaryDirectory(prefix='ft-cart-alignment-') as folder:
             root = Path(folder)
@@ -37,7 +38,7 @@ class CartWindowAlignmentTests(unittest.TestCase):
 <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net{major}.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><NuGetAudit>false</NuGetAudit></PropertyGroup>
 <ItemGroup>{items}</ItemGroup></Project>''')
             methods = ('\nnamespace FoodTrucks {\n' + shape + '\npartial class QueueLine {\n' + place + '\n' + reject + '\n' + layout +
-                       '\n}\npartial class CartQueueView {\n' + side + '\n' + ensure + '\n}\n}\n')
+                       '\n}\npartial class CartQueueView {\n' + side + '\n' + ensure + '\n' + create + '\n}\n}\n')
             (root / 'Program.cs').write_text(HARNESS + methods)
             built = subprocess.run(['dotnet', 'build', str(root / 'Harness.csproj'), '--nologo', '-v:q', '-m:1',
                                     '-nr:false', '-p:UseSharedCompilation=false'], capture_output=True, text=True, timeout=120)
@@ -153,11 +154,12 @@ namespace FoodTrucks {
         static bool CrossesRoad(Vector3 a,Vector3 b,TrafficLanes l,out string s){s="";return false;}
         static Vector3? WayIn(Vector3 p,Vector3 w,NavMeshQueryFilter f,TrafficLanes l,NavMeshPath path,Rejections r)=>p;
         static string Geometry(List<Vector3> p,Transform t,Vector3 v,WindowShape s)=>"checked";
-        public static (int Count,int Side,double Along) LayoutCase(Transform t,string kind) {var r=Layout(t,4,WindowShape.For(kind));return(r.Places.Count,r.Side,r.Places.Count>0 ? r.Places[0].z : double.NaN);}
+        public static (int Count,int Side,double Along) LayoutCase(Transform t,string kind,int? forced=null) {var r=Layout(t,4,WindowShape.For(kind),forced);return(r.Places.Count,r.Side,r.Places.Count>0 ? r.Places[0].z : double.NaN);}
         public int Side; public object Service=new(); public Action? OnSpawned; public Action<long>? Paid;
         public bool MovedFrom(Transform t)=>false;
         public static int NextSide=-1;
-        public static QueueLine Create(string id,Transform t,int limit,object service,WindowShape shape)=>new(){Side=NextSide,Service=service};
+        public static int? Forced;
+        public static QueueLine Create(string id,Transform t,int limit,object service,WindowShape shape,int? forcedSide=null) {Forced=forcedSide;return new(){Side=NextSide,Service=service};}
         public static float FlatDistance(Vector3 a,Vector3 b)=>MathF.Sqrt((a.x-b.x)*(a.x-b.x)+(a.z-b.z)*(a.z-b.z));
         public static string? OnStreet(Vector3 p,TrafficLanes lanes)=>null;
         public static bool Accept(Vector3 wanted,bool first,string kind)=>PlaceAt(wanted,WindowShape.For(kind),new(),new(),new(),first).HasValue;
@@ -168,6 +170,7 @@ namespace FoodTrucks {
         void Retire(string id) {lines.Remove(id);lastSides.Remove(id);} void Relay(QueueLine l)=>lines.Clear();
         public static void Open(VehicleController c) {instance.lines.Clear();instance.EnsureLine(FoodTrucksSession.Vehicle,c);}
         public static void Away()=>instance.lines.Clear();
+        public static void Flip(VehicleController c,int side) {instance.lines.Clear();instance.CreateLine(FoodTrucksSession.Vehicle,c,side);}
     }
 }
 class Harness {
@@ -249,6 +252,15 @@ class Harness {
             Check(result.Side==allowedSide,"queue chooses side with safe server ground");
         }
         Check(QueueLine.LayoutCase(c.transform,"truck").Count>0,"truck layout ignores cart server restriction");
+        foreach(var forced in new[]{1,-1}) {
+            CartGroundPlacement.AllowedSide=-forced;
+            var flipped=QueueLine.LayoutCase(c.transform,"cart",forced);
+            Check(flipped.Count==4 && flipped.Side==forced,"a flip lays the line out on the player's chosen side without the NPC counter check");
+        }
+        QueueLine.NextSide=0;CartQueueView.Flip(c,-1);
+        Check(QueueLine.Forced==-1 && CartQueueView.QueueSide("cart")==-1,"a flipped line with no places still reports the flipped side");
+        QueueLine.NextSide=1;CartQueueView.Open(c);
+        Check(QueueLine.Forced==null && CartQueueView.QueueSide("cart")==1,"normal layout chooses its own side");
         Console.WriteLine("PASS: immediate cart displays and anchored first customer");
     }
 }
