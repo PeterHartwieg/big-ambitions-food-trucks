@@ -288,13 +288,30 @@ public class WorkWindowTests
     }
 
     [Fact]
-    public void SegmentedRoadAlongsidePavementDoesNotSurroundIt()
+    public void TurnLinkPreservesOpposingTJunctionApproachesInEitherOrder()
     {
         var segments = new List<((double, double, double), (double, double, double))>
         {
-            ((-12, 0, 4), (-8, 0, 4)),
+            ((-4, 0, 0), (-20, 0, 0)),
+            ((9, 0, 0), (20, 0, 0)),
+            ((0, 0, 5), (0, 0, 20)),
+            ((9, 0, 0), (0, 0, 5)),
+        };
+        Assert.True(LaneGeometry.Nearest((0, 0, 0), segments)!.Value.Surrounded);
+        segments.Reverse();
+        Assert.True(LaneGeometry.Nearest((0, 0, 0), segments)!.Value.Surrounded);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void SegmentedRoadAlongsidePavementDoesNotSurroundIt(double outerZ)
+    {
+        var segments = new List<((double, double, double), (double, double, double))>
+        {
+            ((-12, 0, outerZ), (-8, 0, 4)),
             ((-8, 0, 4), (8, 0, 4)),
-            ((8, 0, 4), (12, 0, 4)),
+            ((8, 0, 4), (12, 0, outerZ)),
             ((-8, 5, -4), (8, 5, -4)),
         };
         Assert.False(LaneGeometry.Nearest((0, 0, 0), segments)!.Value.Surrounded);

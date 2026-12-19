@@ -244,9 +244,11 @@ internal static class ServingWork {
         public void Lane(Vector3 at,float distance) =>
             Add(at+new Vector3(-60,0,distance),at+new Vector3(60,0,distance));
         public int Scans;
+        public bool FailScan;
         public Waypoint? GetWaypoint(int i)=>i==-1 ? null : Points[i];
         public void GetClosestWaypoint(Vector3 centre,float radius,Func<Waypoint,bool> visit) {
             Scans++;
+            if(FailScan) throw new InvalidOperationException();
             foreach(var w in Points) if(Vector3.Distance(centre,w.position)<=radius && visit(w)) break;
         }
     }
@@ -417,14 +419,15 @@ class Harness {
         Check(Log.Lines.Any(x=>x.Contains("side right") && x.Contains("side left")),"both counter sides tried: "+why);
     }
     static void Main() {
-        foreach(var elevated in new[]{false,true}) {
+        foreach(var incomplete in new[]{false,true}) foreach(var elevated in new[]{false,true}) {
             Setup();
             TrafficManager.IsInitialized=true;
             var map=TrafficManager.Instance;
             var point=elevated ? new Vector3(0,4,0) : new Vector3(0,0,29);
+            if(incomplete) map.Points.Add(new(new(40,0,40)){neighbors=[-1]});
             map.Lane(point,2);
             var lanes=TrafficLanes.Near(Vector3.zero,30);
-            Check(!lanes.Known && !lanes.Unavailable,"lane outside cart snapshot");
+            Check(!lanes.Known && lanes.Unavailable==incomplete,"lane outside cart snapshot");
             Check(QueueLine.OnStreet(point,lanes)=="traffic lane / roadside strip","path point rechecks lane coverage");
             Check(map.Scans==1,"path refresh uses city index");
         }
@@ -440,18 +443,31 @@ class Harness {
             lanes=TrafficLanes.Near(Vector3.zero,30);
             Check(!lanes.Unavailable && QueueLine.OnStreet(Vector3.zero,lanes)==null && map.Scans==2,"retry after waypoints load");
         }
-        {
+        foreach(var broken in new[]{-1,99}) {
             Setup();
             TrafficManager.IsInitialized=true;
             var map=TrafficManager.Instance;
-            map.Points.Add(new(new(1,0,1)){neighbors=[-1]});
+            map.Points.Add(new(new(15,0,15)){neighbors=[broken]});
             map.Lane(new(200,0,0),2);
             Check(TrafficLanes.Read(new(-5,0,0),10).Unavailable,"query overlaps incomplete cell");
             Check(TrafficLanes.Near(new(200,0,0),30).Known,"good lanes remain indexed");
             Physics.Hits=[(new("Broad",true),0)];
             var safe=TrafficLanes.Near(new(-35,0,0),30);
             Check(!safe.Unavailable && QueueLine.OnStreet(new(-6,0,0),safe)=="Roads layer","path refresh reports incomplete coverage");
-            Check(TrafficLanes.Near(Vector3.zero,30).Unavailable && map.Scans==1,"broken link stays local without rescanning");
+            var local=TrafficLanes.Near(Vector3.zero,30);
+            Check(local.Unavailable && !local.Known && QueueLine.OnStreet(Vector3.zero,local)=="Roads layer","incomplete broad plane");
+            Check(QueueLine.OnStreet(new(200,0,0),local)=="traffic lane / roadside strip","path leaves incomplete snapshot");
+            Check(map.Scans==1,"broken link stays local without rescanning");
+        }
+        {
+            var (s,p,c)=Setup();
+            TrafficManager.IsInitialized=true;
+            var map=TrafficManager.Instance;
+            map.Points.Add(new(new(15,0,15)){neighbors=[-1]});
+            map.Lane(Vector3.zero,1);
+            var lanes=TrafficLanes.Near(Vector3.zero,30);
+            Check(!lanes.Known && lanes.Unavailable && lanes.SurfaceNearest(Vector3.zero,out _)?.Distance==1,"known exclusion in incomplete cell");
+            Stayed(s,p,c,"NPC-aligned pavement beside traffic in incomplete cell");
         }
         foreach(var scenario in new[]{"long crossing","ramp","multiple lanes","junction","parking aisle","saturated","unreadable"}) {
             var (s,p,c)=Setup();
@@ -467,7 +483,7 @@ class Harness {
                     map.Add(new(0,0,-50),new(0,0,-6)); map.Add(new(0,0,6),new(0,0,50)); break;
                 case "parking aisle": Physics.ParkingArea=true; break;
                 case "saturated": Physics.Hits=Enumerable.Repeat((new Collider("Pavement",false),0f),16).Append((new Collider("Road",true),0f)).ToArray(); break;
-                case "unreadable": map.Points.Add(new(Vector3.zero){neighbors=[99]}); break;
+                case "unreadable": map.FailScan=true; break;
             }
             var nearby=TrafficLanes.Read(new(20,0,0),80).Within(Vector3.zero,30);
             if(scenario=="long crossing" || scenario=="ramp")
@@ -503,6 +519,7 @@ class Harness {
             Physics.Hits=industry ? [(new("BridgeConnectionGroundPlane",true),.20f)]
                                   : [(new("Lower",false),-.72f),(new("RoadGroundPlane (3)",true),-.19f)];
             TrafficManager.IsInitialized=known;
+            TrafficManager.Instance.Points.Add(new(Vector3.zero){neighbors=[industry ? 99 : -1]});
             if(lane is float metres) TrafficManager.Instance.Lane(cart,metres);
             else TrafficManager.Instance.Lane(cart,45);
             NavMesh.Ground=(at,r)=>Sample(at,r,new(cart.x-.85f,y,cart.z),new(cart.x+.85f,y,cart.z));
@@ -510,6 +527,7 @@ class Harness {
             if(known && (lane==null || lane==8)) {
                 s.Open(c);
                 Check(s.PlayerAt("cart") && CartServing.LastAttempt!.Ground==(npc ? WorkGround.Pedestrian : WorkGround.PlayerOnly),"regional ground: "+string.Join(" ",Log.Lines));
+                Check(TrafficManager.Instance.Scans==1,"regional placement uses one scan despite distant broken link");
                 s.Started();
                 Check(Log.Lines.Any(x=>x.Contains("broad plane True") && x.Contains(lane==null ? "lane none nearby" : "lane 8")),"accepted ground evidence logged");
                 Check(CartQueueView.Quiet.Count==(npc ? 0 : 1),"only player-only service suppresses the queue");

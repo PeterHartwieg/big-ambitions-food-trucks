@@ -293,6 +293,7 @@ namespace FoodTrucks.Core.Fleet
         public const double SurfaceHeightMetres = 1.5;
         public const double JunctionReach = 3 * HatchSide.RoadsideMetres;
         private const double Cos120Degrees = -0.5;
+        private static readonly double Cos15Degrees = Math.Cos(Math.PI / 12);
 
         private static (double X, double Z, double Distance, double T)? Offset((double X, double Y, double Z) point,
             (double X, double Y, double Z) a, (double X, double Y, double Z) b, double maxHeight)
@@ -341,16 +342,26 @@ namespace FoodTrucks.Core.Fleet
             if (index < 0) return null;
             if (best > HatchSide.RoadsideMetres && best <= JunctionReach)
             {
-                var continuing = new HashSet<(double, double, double)>();
-                var approaches = new List<(double X, double Z, double Distance, (double, double, double)? Endpoint)>();
+                var continuing = new List<((double, double, double) Start, double X, double Z)>();
+                var approaches = new List<(double X, double Z, double Distance, (double, double, double)? Endpoint, double Dx, double Dz)>();
                 foreach (var (a, b) in segments)
                 {
                     if (!(Offset(point, a, b, maxHeight) is { } offset) || offset.Distance > JunctionReach) continue;
-                    if (offset.T > 0) continuing.Add(a);
-                    if (offset.T < 1 && a != b) continuing.Add(b);
-                    approaches.Add((offset.X, offset.Z, offset.Distance, offset.T == 0 ? a : offset.T == 1 ? b : null));
+                    var dx = b.X - a.X;
+                    var dz = b.Z - a.Z;
+                    var length = Math.Sqrt(dx * dx + dz * dz);
+                    if (length > 0)
+                    {
+                        dx /= length;
+                        dz /= length;
+                    }
+                    if (offset.T > 0) continuing.Add((a, dx, dz));
+                    if (offset.T < 1) continuing.Add((b, -dx, -dz));
+                    approaches.Add((offset.X, offset.Z, offset.Distance, offset.T == 0 ? a : offset.T == 1 ? b : null,
+                        offset.T == 0 ? -dx : dx, offset.T == 0 ? -dz : dz));
                 }
-                approaches.RemoveAll(p => p.Endpoint is { } end && continuing.Contains(end));
+                approaches.RemoveAll(p => p.Endpoint is { } end &&
+                    continuing.Any(c => c.Start == end && p.Dx * c.X + p.Dz * c.Z >= Cos15Degrees));
                 for (var i = 0; i < approaches.Count; i++)
                 {
                     var offset = approaches[i];

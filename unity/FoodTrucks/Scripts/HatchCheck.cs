@@ -104,18 +104,20 @@ namespace FoodTrucks
         private readonly Vector3 centre;
         private readonly float radius;
         private readonly double height;
+        private readonly bool noIndex;
 
-        private TrafficLanes(List<(Vector3, Vector3)> segments, string? problem, Vector3 centre, float radius, double height)
+        private TrafficLanes(List<(Vector3, Vector3)> segments, string? problem, Vector3 centre, float radius, double height, bool unavailable = false)
         {
             this.segments = segments;
             this.problem = problem;
             this.centre = centre;
             this.radius = radius;
             this.height = height;
+            Unavailable = unavailable;
         }
 
-        private TrafficLanes(string problem) : this(new List<(Vector3, Vector3)>(), problem, default, 0, 0) =>
-            Unavailable = true;
+        private TrafficLanes(string problem) : this(new List<(Vector3, Vector3)>(), problem, default, 0, 0, true) =>
+            noIndex = true;
 
         public static readonly TrafficLanes None = new TrafficLanes("traffic system not running");
 
@@ -158,7 +160,9 @@ namespace FoodTrucks
                 var isolated = true;
                 foreach (var index in (waypoint.neighbors ?? new List<int>()).Concat(waypoint.prev ?? new List<int>()))
                 {
-                    var other = manager.GetWaypoint(index);
+                    Waypoint? other;
+                    try { other = manager.GetWaypoint(index); }
+                    catch (Exception) { other = null; }
                     if (other == null)
                     {
                         incomplete.UnionWith(Cells(a, a));
@@ -200,15 +204,16 @@ namespace FoodTrucks
                 if (indexFailure != null) return indexFailure;
                 var extent = new Vector3(radius, 0, radius);
                 var found = new HashSet<(Vector3 A, Vector3 B)>();
+                var missing = false;
                 foreach (var cell in Cells(centre - extent, centre + extent))
                 {
-                    if (incomplete.Contains(cell)) return new TrafficLanes("missing traffic waypoint");
+                    if (incomplete.Contains(cell)) missing = true;
                     if (!cells.TryGetValue(cell, out var list)) continue;
                     foreach (var segment in list)
                         if (LaneGeometry.Within(Point(centre), Point(segment.A), Point(segment.B), radius, double.PositiveInfinity))
                             found.Add(segment);
                 }
-                return new TrafficLanes(found.ToList(), null, centre, radius, double.PositiveInfinity);
+                return new TrafficLanes(found.ToList(), missing ? "missing traffic waypoint" : null, centre, radius, double.PositiveInfinity, missing);
             }
             catch (Exception ex)
             {
@@ -225,10 +230,11 @@ namespace FoodTrucks
 
         public TrafficLanes Within(Vector3 centre, float radius)
         {
-            if (Unavailable) return this;
+            if (noIndex) return this;
             if (!Covers(centre, radius, LaneReach.HeightMetres)) return Near(centre, radius);
             var kept = segments.Where(s => LaneGeometry.Within(Point(centre), Point(s.A), Point(s.B), radius, LaneReach.HeightMetres)).ToList();
-            return new TrafficLanes(kept, kept.Count == 0 ? $"no traffic lanes within {radius:F0} m" : null, centre, radius, LaneReach.HeightMetres);
+            var detail = Unavailable ? problem : kept.Count == 0 ? $"no traffic lanes within {radius:F0} m" : null;
+            return new TrafficLanes(kept, detail, centre, radius, LaneReach.HeightMetres, Unavailable);
         }
 
         public float? Distance(Vector3 point)
@@ -251,7 +257,7 @@ namespace FoodTrucks
 
         public (float Distance, Vector3 A, Vector3 B, bool Surrounded)? SurfaceNearest(Vector3 point, out bool unavailable)
         {
-            var lanes = Unavailable || Covers(point, LaneGeometry.JunctionReach, LaneGeometry.SurfaceHeightMetres)
+            var lanes = noIndex || Covers(point, LaneGeometry.JunctionReach, LaneGeometry.SurfaceHeightMetres)
                 ? this : Read(point, (float)LaneGeometry.JunctionReach);
             unavailable = lanes.Unavailable;
             if (lanes.segments.Count == 0) return null;
@@ -283,7 +289,7 @@ namespace FoodTrucks
         public List<((double X, double Z) A, (double X, double Z) B)> FlatSegments() =>
             segments.Select(s => (((double)s.A.x, (double)s.A.z), ((double)s.B.x, (double)s.B.z))).ToList();
 
-        public bool Known => segments.Count > 0;
+        public bool Known => !Unavailable && segments.Count > 0;
 
         public string Describe() => problem ?? $"{segments.Count} lane segments near";
     }
