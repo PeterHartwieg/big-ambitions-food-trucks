@@ -303,25 +303,27 @@ public class WorkWindowTests
     }
 
     [Theory]
-    [InlineData(3)]
-    [InlineData(9)]
-    public void QuarterTurnPreservesOpposingJunctionApproaches(int count)
+    [InlineData(3, 6, 2)]
+    [InlineData(4, 6, 2)]
+    [InlineData(9, 6, 2)]
+    [InlineData(9, 8.5, 4.25)]
+    public void QuarterTurnPreservesOpposingJunctionApproaches(int count, double radius, double x)
     {
         var segments = new List<((double, double, double), (double, double, double))>
         {
             ((-5, 0, 0), (-20, 0, 0)),
-            ((6, 0, 0), (20, 0, 0)),
-            ((0, 0, 6), (0, 0, 20)),
+            ((radius, 0, 0), (20, 0, 0)),
+            ((0, 0, radius), (0, 0, 20)),
         };
-        var previous = (6d, 0d, 0d);
+        var previous = (radius, 0d, 0d);
         for (var i = 1; i <= count; i++)
         {
             var angle = i * Math.PI / (2 * count);
-            var next = i == count ? (0d, 0d, 6d) : (6 - 6 * Math.Sin(angle), 0d, 6 - 6 * Math.Cos(angle));
+            var next = i == count ? (0d, 0d, radius) : (radius - radius * Math.Sin(angle), 0d, radius - radius * Math.Cos(angle));
             segments.Add((previous, next));
             previous = next;
         }
-        Assert.True(LaneGeometry.Nearest((2, 0, -2.5), segments)!.Value.Surrounded);
+        Assert.True(LaneGeometry.Nearest((x, 0, -2.5), segments)!.Value.Surrounded);
     }
 
     [Fact]

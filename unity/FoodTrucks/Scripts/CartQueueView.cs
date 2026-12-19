@@ -133,10 +133,12 @@ namespace FoodTrucks
         internal static void Visible(string vehicleId)
         {
             var self = instance;
-            if (self == null || !self.statistical.Remove(vehicleId)) return;
-            if (self.lines.TryGetValue(vehicleId, out var line))
+            if (self == null) return;
+            self.lines.TryGetValue(vehicleId, out var line);
+            if (!self.statistical.Remove(vehicleId) && (line == null || line.HasPlaces)) return;
+            if (line != null)
             {
-                line.Destroy("player-only stance ended");
+                line.Destroy("serving layout released");
                 WindowCrew.Remove(vehicleId);
                 self.lines.Remove(vehicleId);
             }

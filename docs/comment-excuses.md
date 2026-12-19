@@ -84,9 +84,9 @@ Code comments are banned (see `AGENTS.md`). The comments listed here were kept b
 - `unity/FoodTrucks/Scripts/BayProps.cs:216-229` workaround
 - `unity/FoodTrucks/Scripts/BizManFleet.cs:749` known-gap
 - `unity/FoodTrucks/Scripts/BizManParts.cs:287-288` workaround
-- `unity/FoodTrucks/Scripts/CartQueueView.cs:876-879` workaround
-- `unity/FoodTrucks/Scripts/CartQueueView.cs:1005-1007` workaround
-- `unity/FoodTrucks/Scripts/CartQueueView.cs:1103-1106` workaround
+- `unity/FoodTrucks/Scripts/CartQueueView.cs:878-881` workaround
+- `unity/FoodTrucks/Scripts/CartQueueView.cs:1007-1009` workaround
+- `unity/FoodTrucks/Scripts/CartQueueView.cs:1105-1108` workaround
 - `unity/FoodTrucks/Scripts/Catering.cs:455-456` imperfect-choice
 - `unity/FoodTrucks/Scripts/CityLicensing.cs:16-19` workaround
 - `unity/FoodTrucks/Scripts/Commissary.cs:92` workaround

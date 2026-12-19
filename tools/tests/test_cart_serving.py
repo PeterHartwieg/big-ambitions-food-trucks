@@ -27,6 +27,7 @@ class CartServingTests(unittest.TestCase):
             window = escape(str(ROOT / 'Core/Fleet/WorkWindow.cs'))
             hatch = escape(str(ROOT / 'Core/Fleet/HatchSide.cs'))
             queue = (ROOT / 'unity/FoodTrucks/Scripts/CartQueueView.cs').read_text()
+            visible = queue[queue.index('internal static void Visible('):queue.index('public static IReadOnlyList<Vector3>? PlacesOf(')]
             street = queue[queue.index('internal static string? OnStreet('):queue.index('internal static bool CrossesRoad(')]
             legality = (ROOT / 'unity/FoodTrucks/Scripts/Legality.cs').read_text()
             lanes = (ROOT / 'unity/FoodTrucks/Scripts/HatchCheck.cs').read_text()
@@ -40,7 +41,7 @@ class CartServingTests(unittest.TestCase):
 <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net{major}.0</TargetFramework>
 <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><NuGetAudit>false</NuGetAudit></PropertyGroup>
 <ItemGroup><Compile Include="{reach}" /><Compile Include="{hatch}" /><Compile Include="{source}" Link="CartServing.cs" /><Compile Include="{ground}" Link="CartGroundPlacement.cs" /><Compile Include="{stance}" Link="CartStance.cs" /><Compile Include="{world}" Link="CartStanceWorld.cs" /><Compile Include="{window}" Link="WorkWindow.cs" /></ItemGroup></Project>''')
-            (root / 'Program.cs').write_text(HARNESS.replace('STREET_METHODS', street).replace('SURFACE_METHODS', parking + surface).replace('LANE_METHODS', lanes))
+            (root / 'Program.cs').write_text(HARNESS.replace('VISIBLE_METHOD', visible).replace('STREET_METHODS', street).replace('SURFACE_METHODS', parking + surface).replace('LANE_METHODS', lanes))
             built = subprocess.run(['dotnet', 'build', str(root / 'Harness.csproj'), '--nologo', '-v:q',
                                     '-m:1', '-nr:false', '-p:UseSharedCompilation=false'],
                                    capture_output=True, text=True, timeout=120)
@@ -213,18 +214,29 @@ internal static class ServingWork {
         public static string? CurrentPhase; public static string? Phase()=>CurrentPhase;
         public static List<VehicleController> Entered=new(); public static void EnterFromOutside(VehicleController c)=>Entered.Add(c);
     }
-    public static class CartQueueView {
+    public static class WindowCrew { public static void Remove(string id)=>CartQueueView.Shown.Add(id); }
+    public static class VehicleDisplays { public static void QueueChanged() {} }
+    public class CartQueueView {
+        public static CartQueueView instance=new();
+        public Dictionary<string,int> statistical=new();
+        public Dictionary<string,QueueLine> lines=new();
+        public float nextCheck=1;
+        public static bool EmptyFlip;
         public static (int Side, Vector3? Window)? Window;
         public static List<int> Flips=new(); public static List<int> Quiet=new(); public static List<string> Shown=new();
         public static bool ThrowAfterQuiet;
         public static (int Side, Vector3? Window)? Statistical(VehicleController controller,int side) {
+            instance.statistical["cart"]=side;
             Quiet.Add(side); Window=(side,null); if(ThrowAfterQuiet) throw new InvalidOperationException("layout failed"); return Window;
         }
-        public static void Visible(string id)=>Shown.Add(id);
+        VISIBLE_METHOD
         public static void Recheck() {}
-        public static (int Side, Vector3? Window)? PrepareServing(VehicleController controller)=>Window;
+        public static (int Side, Vector3? Window)? PrepareServing(VehicleController controller) {
+            if(instance.lines.TryAdd("cart",new())) Window=(1,controller.transform.right*1.05f);
+            return Window;
+        }
         public static (int Side, Vector3? Window)? FlipServing(VehicleController controller,int side) {
-            Flips.Add(side); Window=(side,controller.transform.position+controller.transform.right*(side*1.05f)); return Window;
+            Flips.Add(side); Window=(side,EmptyFlip ? null : controller.transform.position+controller.transform.right*(side*1.05f)); return Window;
         }
     }
     public class Waypoint(Vector3 point) {
@@ -254,7 +266,9 @@ internal static class ServingWork {
         }
     }
     LANE_METHODS
-    public static class QueueLine {
+    public class QueueLine {
+        public bool HasPlaces=>CartQueueView.Window?.Window!=null;
+        public void Destroy(string reason) {}
         STREET_METHODS
     }
     public static class Log {
@@ -396,6 +410,8 @@ class Harness {
         PlayerActivity.PlayerActivityUI.IsPanelOpen=false;
         PlayerHelper.PlayerController.transform.position=new(2,0,-2); NavMesh.Start=PlayerHelper.PlayerController.transform.position;
         var cart=new VehicleController(); cart.transform.rotation=new() { Yaw=yaw };
+        CartQueueView.instance=new(); CartQueueView.instance.lines["cart"]=new();
+        CartQueueView.EmptyFlip=false;
         CartQueueView.Window=(side,Window(cart,side));
         return (new(),PlayerHelper.PlayerController,cart);
     }
@@ -599,6 +615,22 @@ class Harness {
             s.Open(c); Near(p.transform.position,closest,"nearest valid fallback behind takes priority over a safe end");
             Check(Log.Lines.Any(x=>x.Contains("fallback behind the cart")),"fallback logged");
             Check(NavMesh.Paths.Count==1,"reuse one path across the search"); s.Release("done");
+        }
+        foreach(var failure in new[]{"warp","startup"}) {
+            var (s,p,c)=Setup();
+            var original=CartQueueView.PrepareServing(c);
+            Check(original?.Window!=null,"crew queue initially visible");
+            CartQueueView.EmptyFlip=true;
+            NavMesh.Ground=(at,r)=>Sample(at,r,new Vector3(.85f,0,0));
+            p.Character.navmeshAgent.WarpWorks=failure!="warp";
+            s.Open(c);
+            if(failure=="startup") {
+                Check(s.Pending && !CartQueueView.instance.lines["cart"].HasPlaces,"forced side has no customer places");
+                s.StartFailed(WorkWindowRefusal.WorkNotStarted);
+            }
+            Check(!s.PlayerAt("cart") && CartQueueView.Flips.SequenceEqual(new[]{-1}),"failed flip releases stance: "+failure);
+            Check(CartQueueView.instance.nextCheck==0 && CartQueueView.PrepareServing(c)?.Side==original?.Side &&
+                CartQueueView.instance.lines["cart"].HasPlaces,"crew queue restored after failed flip: "+failure);
         }
         foreach(var shown in new[]{true,false}) {
             var (s,p,c)=Setup(); NavMesh.Ground=(at,r)=>Sample(at,r,new Vector3(.85f,0,0));

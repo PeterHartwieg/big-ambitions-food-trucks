@@ -342,11 +342,11 @@ namespace FoodTrucks.Core.Fleet
             if (index < 0) return null;
             if (best > HatchSide.RoadsideMetres && best <= JunctionReach)
             {
-                var continuing = new List<((double, double, double) Start, (double, double, double)? End, double X, double Z)>();
+                var continuing = new List<((double, double, double) Start, (double, double, double) End, double X, double Z, double T)>();
                 var approaches = new List<(double X, double Z, double Distance, (double, double, double)? Endpoint, double Dx, double Dz)>();
                 foreach (var (a, b) in segments)
                 {
-                    if (!(Offset(point, a, b, maxHeight) is { } offset) || offset.Distance > JunctionReach) continue;
+                    if (!(Offset(point, a, b, maxHeight) is { } offset)) continue;
                     var dx = b.X - a.X;
                     var dz = b.Z - a.Z;
                     var length = Math.Sqrt(dx * dx + dz * dz);
@@ -354,29 +354,33 @@ namespace FoodTrucks.Core.Fleet
                     {
                         dx /= length;
                         dz /= length;
+                        continuing.Add((a, b, dx, dz, offset.T));
+                        continuing.Add((b, a, -dx, -dz, 1 - offset.T));
                     }
-                    if (offset.T > 0) continuing.Add((a, offset.T == 1 ? b : null, dx, dz));
-                    if (offset.T < 1) continuing.Add((b, offset.T == 0 ? a : null, -dx, -dz));
+                    if (offset.Distance > JunctionReach) continue;
                     approaches.Add((offset.X, offset.Z, offset.Distance, offset.T == 0 ? a : offset.T == 1 ? b : null,
                         offset.T == 0 ? -dx : dx, offset.T == 0 ? -dz : dz));
                 }
                 var outgoing = continuing.ToLookup(c => c.Start);
                 bool ContinuesStraight((double, double, double) start, double dx, double dz)
                 {
-                    if (!outgoing.Contains(start)) return false;
-                    var pending = new Stack<(double, double, double)>();
+                    var pending = new Stack<((double, double, double) Previous, (double, double, double) Current, double X, double Z)>();
                     var visited = new HashSet<(double, double, double)>();
-                    pending.Push(start);
+                    pending.Push((start, start, dx, dz));
                     while (pending.Count > 0)
                     {
-                        var current = pending.Pop();
+                        var (previous, current, x, z) = pending.Pop();
                         if (!visited.Add(current)) continue;
+                        var terminal = current != start;
                         foreach (var c in outgoing[current])
                         {
-                            if (dx * c.X + dz * c.Z < Cos15Degrees) continue;
-                            if (c.End is not { } end || !outgoing.Contains(end)) return true;
-                            pending.Push(end);
+                            if (c.End == previous || (current == start && c.T == 0)) continue;
+                            terminal = false;
+                            if (x * c.X + z * c.Z < Cos15Degrees) continue;
+                            var crossesProjection = c.T > 0 && c.T < 1;
+                            pending.Push((current, c.End, crossesProjection ? c.X : x, crossesProjection ? c.Z : z));
                         }
+                        if (terminal) return true;
                     }
                     return false;
                 }
