@@ -162,7 +162,10 @@ namespace FoodTrucks
                 {
                     Waypoint? other;
                     try { other = manager.GetWaypoint(index); }
-                    catch (Exception) { other = null; }
+                    catch (Exception ex) when (ex is ArgumentOutOfRangeException or IndexOutOfRangeException or KeyNotFoundException)
+                    {
+                        other = null;
+                    }
                     if (other == null)
                     {
                         incomplete.UnionWith(Cells(a, a));

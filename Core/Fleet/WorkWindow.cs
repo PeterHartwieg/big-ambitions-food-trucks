@@ -342,7 +342,7 @@ namespace FoodTrucks.Core.Fleet
             if (index < 0) return null;
             if (best > HatchSide.RoadsideMetres && best <= JunctionReach)
             {
-                var continuing = new List<((double, double, double) Start, double X, double Z)>();
+                var continuing = new List<((double, double, double) Start, (double, double, double)? End, double X, double Z)>();
                 var approaches = new List<(double X, double Z, double Distance, (double, double, double)? Endpoint, double Dx, double Dz)>();
                 foreach (var (a, b) in segments)
                 {
@@ -355,13 +355,33 @@ namespace FoodTrucks.Core.Fleet
                         dx /= length;
                         dz /= length;
                     }
-                    if (offset.T > 0) continuing.Add((a, dx, dz));
-                    if (offset.T < 1) continuing.Add((b, -dx, -dz));
+                    if (offset.T > 0) continuing.Add((a, offset.T == 1 ? b : null, dx, dz));
+                    if (offset.T < 1) continuing.Add((b, offset.T == 0 ? a : null, -dx, -dz));
                     approaches.Add((offset.X, offset.Z, offset.Distance, offset.T == 0 ? a : offset.T == 1 ? b : null,
                         offset.T == 0 ? -dx : dx, offset.T == 0 ? -dz : dz));
                 }
-                approaches.RemoveAll(p => p.Endpoint is { } end &&
-                    continuing.Any(c => c.Start == end && p.Dx * c.X + p.Dz * c.Z >= Cos15Degrees));
+                var outgoing = continuing.ToLookup(c => c.Start);
+                bool ContinuesStraight((double, double, double) start, double dx, double dz)
+                {
+                    if (!outgoing.Contains(start)) return false;
+                    var pending = new Stack<(double, double, double)>();
+                    var visited = new HashSet<(double, double, double)>();
+                    pending.Push(start);
+                    while (pending.Count > 0)
+                    {
+                        var current = pending.Pop();
+                        if (!visited.Add(current)) continue;
+                        foreach (var c in outgoing[current])
+                        {
+                            if (dx * c.X + dz * c.Z < Cos15Degrees) continue;
+                            if (c.End is not { } end || !outgoing.Contains(end)) return true;
+                            pending.Push(end);
+                        }
+                    }
+                    return false;
+                }
+
+                approaches.RemoveAll(p => p.Endpoint is { } end && ContinuesStraight(end, p.Dx, p.Dz));
                 for (var i = 0; i < approaches.Count; i++)
                 {
                     var offset = approaches[i];

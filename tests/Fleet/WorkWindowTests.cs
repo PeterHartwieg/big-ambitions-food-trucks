@@ -303,6 +303,42 @@ public class WorkWindowTests
     }
 
     [Theory]
+    [InlineData(3)]
+    [InlineData(9)]
+    public void QuarterTurnPreservesOpposingJunctionApproaches(int count)
+    {
+        var segments = new List<((double, double, double), (double, double, double))>
+        {
+            ((-5, 0, 0), (-20, 0, 0)),
+            ((6, 0, 0), (20, 0, 0)),
+            ((0, 0, 6), (0, 0, 20)),
+        };
+        var previous = (6d, 0d, 0d);
+        for (var i = 1; i <= count; i++)
+        {
+            var angle = i * Math.PI / (2 * count);
+            var next = i == count ? (0d, 0d, 6d) : (6 - 6 * Math.Sin(angle), 0d, 6 - 6 * Math.Cos(angle));
+            segments.Add((previous, next));
+            previous = next;
+        }
+        Assert.True(LaneGeometry.Nearest((2, 0, -2.5), segments)!.Value.Surrounded);
+    }
+
+    [Fact]
+    public void GradualFourteenDegreeBendAlongsidePavementDoesNotSurroundIt()
+    {
+        var segments = new List<((double, double, double), (double, double, double))>
+        {
+            ((-12, 0, 5.5), (-8, 0, 4.5)),
+            ((-8, 0, 4.5), (-4, 0, 4)),
+            ((-4, 0, 4), (4, 0, 4)),
+            ((4, 0, 4), (8, 0, 4.5)),
+            ((8, 0, 4.5), (12, 0, 5.5)),
+        };
+        Assert.False(LaneGeometry.Nearest((0, 0, 0), segments)!.Value.Surrounded);
+    }
+
+    [Theory]
     [InlineData(4)]
     [InlineData(5)]
     public void SegmentedRoadAlongsidePavementDoesNotSurroundIt(double outerZ)

@@ -245,7 +245,8 @@ internal static class ServingWork {
             Add(at+new Vector3(-60,0,distance),at+new Vector3(60,0,distance));
         public int Scans;
         public bool FailScan;
-        public Waypoint? GetWaypoint(int i)=>i==-1 ? null : Points[i];
+        public bool FailLookup;
+        public Waypoint? GetWaypoint(int i)=>FailLookup ? throw new InvalidOperationException("lookup failed") : i==-1 ? null : Points[i];
         public void GetClosestWaypoint(Vector3 centre,float radius,Func<Waypoint,bool> visit) {
             Scans++;
             if(FailScan) throw new InvalidOperationException();
@@ -442,6 +443,18 @@ class Harness {
             map.Lane(Vector3.zero,45);
             lanes=TrafficLanes.Near(Vector3.zero,30);
             Check(!lanes.Unavailable && QueueLine.OnStreet(Vector3.zero,lanes)==null && map.Scans==2,"retry after waypoints load");
+        }
+        {
+            var (s,p,c)=Setup();
+            TrafficManager.IsInitialized=true;
+            var map=TrafficManager.Instance;
+            map.Add(new(-90,0,1),new(90,0,1));
+            map.FailLookup=true;
+            Physics.Hits=[(new("Broad",true),0)];
+            var lanes=TrafficLanes.Near(Vector3.zero,30);
+            Check(lanes.Unavailable && lanes.Describe()=="traffic index unreadable: lookup failed","unexpected crossing lookup failure");
+            Stayed(s,p,c,"unreadable crossing at origin");
+            Check(map.Scans==1,"lookup failure cached per manager");
         }
         foreach(var broken in new[]{-1,99}) {
             Setup();
