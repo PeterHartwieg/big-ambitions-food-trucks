@@ -221,6 +221,11 @@ namespace FoodTrucks
             attempt = null;
             summary = null;
             if (vehicleId != null) Release(why == WorkWindowRefusal.NoEnergy ? "no energy to work" : "work could not start", releaseForced: true);
+            else if (trying != null)
+            {
+                CartQueueView.Visible(trying.VehicleId, releaseForced: true);
+                CartQueueView.Recheck();
+            }
             if (trying == null)
             {
                 Log.Info($"Cart serving: work at the window did not start ({WorkWindow.Code(why)}); stance cleared.");

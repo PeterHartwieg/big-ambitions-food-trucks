@@ -631,7 +631,7 @@ class Harness {
                 "normal release keeps the flipped queue");
         }
         foreach(var empty in new[]{true,false})
-        foreach(var failure in new[]{"warp","startup"}) {
+        foreach(var failure in new[]{"warp","startup","interrupted"}) {
             var (s,p,c)=Setup();
             var original=CartQueueView.PrepareServing(c);
             Check(original?.Side==1 && original?.Window!=null,"crew queue initially visible");
@@ -639,8 +639,13 @@ class Harness {
             NavMesh.Ground=(at,r)=>Sample(at,r,new Vector3(.85f,0,0));
             p.Character.navmeshAgent.WarpWorks=failure!="warp";
             s.Open(c);
-            if(failure=="startup") {
+            if(failure!="warp") {
                 Check(s.Pending && CartQueueView.Window?.Side==-1 && CartQueueView.instance.lines["cart"].HasPlaces==!empty,"forced queue before startup failure");
+                if(failure=="interrupted") {
+                    s.Release("activity finished");
+                    Check(s.Pending && !s.PlayerAt("cart"),"activity finished before startup failure");
+                    if(!empty) Check(CartQueueView.instance.lines["cart"].IsForced,"normal release preserves the populated forced queue");
+                }
                 s.StartFailed(WorkWindowRefusal.WorkNotStarted);
             }
             Check(!s.PlayerAt("cart") && CartQueueView.Flips.SequenceEqual(new[]{-1}),"failed flip releases stance: "+failure);
