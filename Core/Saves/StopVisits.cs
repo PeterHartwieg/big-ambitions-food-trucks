@@ -22,6 +22,7 @@ namespace FoodTrucks.Core.Saves
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int QueueFull { get; set; }
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int NothingLeft { get; set; }
         public long? SoldOutAt { get; set; }
+        public long? SoldOutUntil { get; set; }
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int MinutesSoldOut { get; set; }
 
         [JsonExtensionData]
@@ -51,7 +52,7 @@ namespace FoodTrucks.Core.Saves
             return day < 1 ? (VisitPlace?)null : new VisitPlace(day, spotKey!);
         }
 
-        public static void Open(VehicleState vehicle, VisitPlace at, int minutes, bool staffed, int keepDays)
+        public static void Open(VehicleState vehicle, VisitPlace at, long from, int minutes, bool staffed, int keepDays)
         {
             if (vehicle == null) throw new ArgumentNullException(nameof(vehicle));
             if (keepDays < 1) throw new ArgumentOutOfRangeException(nameof(keepDays));
@@ -60,7 +61,7 @@ namespace FoodTrucks.Core.Saves
             vehicle.StopVisits.RemoveAll(v => v.Day <= at.Day - keepDays);
             if (staffed) visit.Minutes = Sum(visit.Minutes, minutes);
             else visit.UnstaffedMinutes = Sum(visit.UnstaffedMinutes, minutes);
-            visit.MinutesSoldOut = Math.Max(0, visit.MinutesSoldOut - minutes);
+            visit.MinutesSoldOut = Math.Max(0, visit.MinutesSoldOut - StillSoldOut(visit, from, from + minutes));
         }
 
         public static void Served(VehicleState vehicle, VisitPlace at, int units, long cents)
@@ -91,11 +92,22 @@ namespace FoodTrucks.Core.Saves
         {
             if (vehicle == null) throw new ArgumentNullException(nameof(vehicle));
             var visit = GetOrAdd(vehicle, at);
-            visit.SoldOutAt = minute;
             var stop = RunningStop(vehicle);
-            if (stop == null || at.Day < 1 || GameDays.Weekday(at.Day) != stop.Day) return;
-            var closes = (at.Day - 1) * 1440L + stop.CloseAt;
-            visit.MinutesSoldOut = (int)Math.Max(0, Math.Min(1440, closes - minute));
+            if (stop != null && at.Day >= 1 && GameDays.Weekday(at.Day) == stop.Day)
+            {
+                var closes = (at.Day - 1) * 1440L + stop.CloseAt;
+                var missed = (int)Math.Max(0, Math.Min(1440, closes - minute));
+                var earlier = Math.Max(0, visit.MinutesSoldOut - StillSoldOut(visit, minute, long.MaxValue));
+                visit.MinutesSoldOut = Sum(earlier, missed);
+                visit.SoldOutUntil = minute + missed;
+            }
+            visit.SoldOutAt = minute;
+        }
+
+        private static int StillSoldOut(StopVisit visit, long from, long until)
+        {
+            if (!(visit.SoldOutAt is long start) || !(visit.SoldOutUntil is long end)) return 0;
+            return (int)Math.Max(0, Math.Min(1440, Math.Min(end, until) - Math.Max(start, from)));
         }
 
         internal static List<string> Repair(VehicleState vehicle)
@@ -107,7 +119,7 @@ namespace FoodTrucks.Core.Saves
             foreach (var visit in saved)
                 if (visit != null && visit.Day >= 1 && !string.IsNullOrEmpty(visit.SpotKey) && visit.Minutes >= 0 && visit.UnstaffedMinutes >= 0 &&
                     visit.Customers >= 0 && visit.Units >= 0 && visit.SalesCents >= 0 && visit.GaveUp >= 0 && visit.QueueFull >= 0 &&
-                    visit.NothingLeft >= 0 && visit.MinutesSoldOut >= 0 && !(visit.SoldOutAt < 0) && seen.Add((visit.Day, visit.SpotKey)))
+                    visit.NothingLeft >= 0 && visit.MinutesSoldOut >= 0 && !(visit.SoldOutAt < 0) && !(visit.SoldOutUntil < 0) && seen.Add((visit.Day, visit.SpotKey)))
                     kept.Add(visit);
             if (kept.Count < saved.Count)
                 notes.Add($"Vehicle {vehicle.VehicleId}: {saved.Count - kept.Count} unusable stop results dropped.");

@@ -821,7 +821,7 @@ namespace FoodTrucks
             if (window.Servers > 0) Partners.Worked(state, vehicle, spot, (long)Math.Floor(from), elapsed);
             HireCrew.Served(state, vehicle, window.Crew, (long)Math.Floor(from));
             var visit = VisitAt(vehicle, (long)Math.Floor(from));
-            if (visit != null) StopVisits.Open(vehicle, visit.Value, elapsed, staffed: window.Servers > 0, rules.StopResults.KeepDays);
+            if (visit != null) StopVisits.Open(vehicle, visit.Value, (long)Math.Floor(from), elapsed, staffed: window.Servers > 0, rules.StopResults.KeepDays);
 
             if (state.Vendor != null)
             {

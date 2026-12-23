@@ -101,12 +101,14 @@ Food Trucks is a public Workshop mod for Big Ambitions that adds street food as 
 
 ### Stop results
 
-- Each vehicle keeps one result per working day and pitch: open and unstaffed minutes, customers, units, sales, walk-aways by reason, and the time left when it sold out. Thresholds and the 14-day window live in [rules.json](../data/rules.json) under `stopResults`.
+- Each vehicle keeps one result per working day and pitch: open and unstaffed minutes, customers, units, sales, walk-aways by reason, and the minutes it missed after selling out. Thresholds and the 14-day window live in [rules.json](../data/rules.json) under `stopResults`.
 - Results are display only. They never change demand, sales, reputation or the accounts, and the ledger stays the source for money.
 - A crew's visit is filed under its stop's weekday, also after midnight. A player's visit uses the working day, which ends when the night does.
 - A sale counts when it is booked. A held order keeps the visit it was made in, so closing or moving on cannot shift it.
 - Core picks one piece of advice per stop, in this order: nobody serving, sold out, slow line, quiet. An unstaffed window causes a queue, so the cause is named before its effect.
 - Quiet compares a stop with the same vehicle's other stops, so it needs no fixed income target and survives balance changes.
+- Sales an hour, in the table, the ranking and the quiet comparison, divide by all open time, including time with nobody serving.
+- Sold-out time runs to the stop's planned closing time. Reopening takes back only the minutes it covers, so a later shift at the same pitch keeps an earlier shift's loss.
 - Missed sales are an estimate from the stop's own averages and are always shown with "about".
 - Unusable saved results are dropped with a log line. They never make a save unreadable. The field is additive, so the save schema stays 2.
 - While another mod owns a window through the vendor API, its sales and open time count. Its walk-aways are not known and show as none.

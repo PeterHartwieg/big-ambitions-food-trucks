@@ -48,6 +48,7 @@ Results and advice per stop on the BizMan vehicle page ([design](docs/design.md#
 | SR5 | Leave an open cart unstaffed for an hour, then come back | "Open with nobody serving" shows the hour; the advice names it before the line | Pending |
 | SR6 | Run a stop past midnight, for example Friday 20:00 to 02:00 | One Friday result with all its sales; nothing under Saturday | Pending |
 | SR7 | Save, reload, sleep through a day; then remove a stop from the route | Results survive; skipped time is counted once; the removed stop stays listed by address below the route's stops | Pending |
+| SR8 | Sell out early at a pitch, save and reload, then run a second shift there the same day | `minutes_sold_out` from the first shift stays; the food advice still shows | Pending |
 
 ## Daily shift limit
 

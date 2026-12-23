@@ -154,6 +154,23 @@ public class StopReportTests
     }
 
     [Fact]
+    public void AnHourWithNobodyServingStillCountsAsOpen()
+    {
+        var partly = Visit(1, "partly", minutes: 60, cents: 12_000);
+        partly.UnstaffedMinutes = 120;
+        partly.MinutesSoldOut = 60;
+        var full = Visit(2, "full", minutes: 180, cents: 24_000);
+        var truck = Truck(partly, full);
+        var results = StopReport.All(Rules, truck, 5);
+        Assert.Equal(new long[] { 4_000, 8_000 }, results.Select(r => r.CentsPerHour));
+        Assert.Equal(4_000, results[0].MissedCents);
+        Assert.Equal("full", StopReport.Best(Rules, truck, 5)!.SpotKey);
+        Assert.Equal(6_000, StopReport.Week(truck, 5).CentsPerHour);
+        Assert.Equal(StopAdvice.Good, AdviceFor(Visit(3, "a", minutes: 60, cents: 2_500), partly));
+        Assert.Equal(StopAdvice.Quiet, AdviceFor(Visit(3, "a", minutes: 60, cents: 1_900), partly));
+    }
+
+    [Fact]
     public void TheMostMissedStopIsOneWithSomethingToFix()
     {
         var slow = Visit(1, "slow");

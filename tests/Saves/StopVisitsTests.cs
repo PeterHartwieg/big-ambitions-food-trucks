@@ -53,13 +53,13 @@ public class StopVisitsTests
     {
         var vehicle = new VehicleState();
         var at = new VisitPlace(3, "a");
-        StopVisits.Open(vehicle, at, 30, staffed: true, Keep);
-        StopVisits.Open(vehicle, at, 5, staffed: false, Keep);
-        StopVisits.Open(vehicle, at, 0, staffed: true, Keep);
+        StopVisits.Open(vehicle, at, At(3, 600), 30, staffed: true, Keep);
+        StopVisits.Open(vehicle, at, At(3, 600), 5, staffed: false, Keep);
+        StopVisits.Open(vehicle, at, At(3, 600), 0, staffed: true, Keep);
         StopVisits.Served(vehicle, at, 2, 900);
         StopVisits.Served(vehicle, at, 1, 500);
         StopVisits.Served(vehicle, at, 0, 500);
-        StopVisits.Open(vehicle, new VisitPlace(3, "b"), 10, staffed: true, Keep);
+        StopVisits.Open(vehicle, new VisitPlace(3, "b"), At(3, 600), 10, staffed: true, Keep);
         Assert.Equal(2, vehicle.StopVisits.Count);
         var visit = vehicle.StopVisits[0];
         Assert.Equal((30, 5, 2, 3, 1_400L), (visit.Minutes, visit.UnstaffedMinutes, visit.Customers, visit.Units, visit.SalesCents));
@@ -69,7 +69,7 @@ public class StopVisitsTests
     public void OldVisitsAreDroppedAsNewOnesOpen()
     {
         var vehicle = new VehicleState();
-        for (var day = 1; day <= 20; day++) StopVisits.Open(vehicle, new VisitPlace(day, "a"), 60, staffed: true, Keep);
+        for (var day = 1; day <= 20; day++) StopVisits.Open(vehicle, new VisitPlace(day, "a"), At(day, 600), 60, staffed: true, Keep);
         Assert.Equal(Enumerable.Range(7, 14), vehicle.StopVisits.Select(v => v.Day));
     }
 
@@ -100,10 +100,57 @@ public class StopVisitsTests
         StopVisits.SoldOut(vehicle, at, At(1, 700));
         var visit = Assert.Single(vehicle.StopVisits);
         Assert.Equal((At(1, 700), 200), (visit.SoldOutAt!.Value, visit.MinutesSoldOut));
-        StopVisits.Open(vehicle, at, 150, staffed: true, Keep);
+        StopVisits.Open(vehicle, at, At(1, 700), 150, staffed: true, Keep);
         Assert.Equal(50, visit.MinutesSoldOut);
-        StopVisits.Open(vehicle, at, 100, staffed: true, Keep);
+        StopVisits.Open(vehicle, at, At(1, 850), 100, staffed: true, Keep);
         Assert.Equal(0, visit.MinutesSoldOut);
+    }
+
+    private static VehicleState TwoShifts()
+    {
+        var vehicle = OnRoute(DayOfWeek.Monday, 600, 720);
+        vehicle.Schedule!.Stops.Add(new ScheduleStop { Day = DayOfWeek.Monday, SpotKey = "10:20", OpenAt = 960, CloseAt = 1020 });
+        return vehicle;
+    }
+
+    private static VehicleState Reloaded(VehicleState vehicle)
+    {
+        var loaded = new SaveCodec().Load(new SaveCodec().Serialize(new SaveState { Vehicles = { vehicle } }));
+        Assert.Equal(LoadStatus.Loaded, loaded.Status);
+        return loaded.State!.Vehicles.Single();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALaterShiftAtTheSamePitchKeepsTheEarlierSellout(bool reload)
+    {
+        var vehicle = TwoShifts();
+        var at = new VisitPlace(1, "10:20");
+        StopVisits.Open(vehicle, at, At(1, 600), 60, staffed: true, Keep);
+        StopVisits.SoldOut(vehicle, at, At(1, 660));
+        if (reload) vehicle = Reloaded(vehicle);
+        vehicle.HireStop = 1;
+        StopVisits.Open(vehicle, at, At(1, 960), 40, staffed: true, Keep);
+        Assert.Equal(60, vehicle.StopVisits.Single().MinutesSoldOut);
+        StopVisits.SoldOut(vehicle, at, At(1, 1000));
+        Assert.Equal(80, vehicle.StopVisits.Single().MinutesSoldOut);
+        if (reload) vehicle = Reloaded(vehicle);
+        StopVisits.Open(vehicle, at, At(1, 1005), 30, staffed: true, Keep);
+        Assert.Equal(65, vehicle.StopVisits.Single().MinutesSoldOut);
+    }
+
+    [Fact]
+    public void SellingOutAgainInOneShiftCountsEveryMissedMinuteOnce()
+    {
+        var vehicle = TwoShifts();
+        var at = new VisitPlace(1, "10:20");
+        StopVisits.SoldOut(vehicle, at, At(1, 660));
+        StopVisits.SoldOut(vehicle, at, At(1, 665));
+        Assert.Equal(60, vehicle.StopVisits.Single().MinutesSoldOut);
+        StopVisits.Open(vehicle, at, At(1, 690), 10, staffed: true, Keep);
+        StopVisits.SoldOut(vehicle, at, At(1, 700));
+        Assert.Equal(50, vehicle.StopVisits.Single().MinutesSoldOut);
     }
 
     [Fact]
@@ -127,7 +174,7 @@ public class StopVisitsTests
     public void TotalsStopAtTheirLimit()
     {
         var vehicle = new VehicleState { StopVisits = { new StopVisit { Day = 1, SpotKey = "a", Minutes = int.MaxValue, Customers = int.MaxValue, SalesCents = long.MaxValue } } };
-        StopVisits.Open(vehicle, new VisitPlace(1, "a"), 5, staffed: true, Keep);
+        StopVisits.Open(vehicle, new VisitPlace(1, "a"), At(1, 600), 5, staffed: true, Keep);
         StopVisits.Served(vehicle, new VisitPlace(1, "a"), 1, 500);
         var visit = vehicle.StopVisits.Single();
         Assert.Equal((int.MaxValue, int.MaxValue, long.MaxValue), (visit.Minutes, visit.Customers, visit.SalesCents));
@@ -138,7 +185,7 @@ public class StopVisitsTests
     {
         var state = new SaveState();
         var vehicle = StreetSales.GetOrAdd(state, "truck");
-        StopVisits.Open(vehicle, new VisitPlace(3, "a"), 60, staffed: true, Keep);
+        StopVisits.Open(vehicle, new VisitPlace(3, "a"), At(3, 600), 60, staffed: true, Keep);
         StopVisits.Served(vehicle, new VisitPlace(3, "a"), 1, 500);
         var json = new SaveCodec().Serialize(state);
         var saved = (JObject)JObject.Parse(json)["vehicles"]![0]!["stopVisits"]![0]!;

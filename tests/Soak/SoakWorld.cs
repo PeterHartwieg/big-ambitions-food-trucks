@@ -400,7 +400,7 @@ internal sealed partial class SoakWorld
             Require(result.Draws.Sum(p => p.Value) == result.Sales.Count, "draws differ from sold units");
             if (CrewPay.OpenHourDue(v, (long)clock)) foreach (var e in team.Crew) CrewPay.Served(state, e, v.VehicleId, (long)clock);
             var visit = StopVisits.Place(v, (long)clock, ShippedData.Tables.NightEndsMinute);
-            if (visit != null) RecordVisit(v, visit.Value, result, SalesClock.Elapsed(clock, end), team.Skills.Count > 0);
+            if (visit != null) RecordVisit(v, visit.Value, (long)clock, result, SalesClock.Elapsed(clock, end), team.Skills.Count > 0);
             foreach (var sale in result.Sales)
             {
                 var soldAt = clock + sale.Minute - startMinute;
@@ -432,7 +432,7 @@ internal sealed partial class SoakWorld
             van.SoldThrough += SalesClock.Elapsed(clock, end);
             if (result.SoldOut)
             {
-                if (visit != null) StopVisits.SoldOut(v, visit.Value, (long)van.SoldThrough);
+                if (visit != null) RecordSoldOut(v, visit.Value, (long)van.SoldThrough);
                 Close(v);
                 break;
             }

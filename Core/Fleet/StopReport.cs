@@ -92,7 +92,7 @@ namespace FoodTrucks.Core.Fleet
         public double LostShare => ShareOfArrivals(Lost);
         public double WaitingShare => ShareOfArrivals(GaveUp + QueueFull);
         public double NothingLeftShare => ShareOfArrivals(NothingLeft);
-        public long CentsPerHour => Minutes <= 0 ? 0 : (long)Math.Round(SalesCents * 60.0 / Minutes, MidpointRounding.AwayFromZero);
+        public long CentsPerHour => OpenMinutes <= 0 ? 0 : (long)Math.Round(SalesCents * 60.0 / OpenMinutes, MidpointRounding.AwayFromZero);
 
         public long MissedCents
         {
@@ -100,7 +100,7 @@ namespace FoodTrucks.Core.Fleet
             {
                 if (Customers <= 0) return 0;
                 var walkedAway = Lost * (SalesCents / (double)Customers);
-                var afterSellingOut = Minutes <= 0 ? 0 : MinutesSoldOut * (SalesCents / (double)Minutes);
+                var afterSellingOut = OpenMinutes <= 0 ? 0 : MinutesSoldOut * (SalesCents / (double)OpenMinutes);
                 return (long)Math.Round(walkedAway + afterSellingOut, MidpointRounding.AwayFromZero);
             }
         }
@@ -140,7 +140,7 @@ namespace FoodTrucks.Core.Fleet
 
         public static StopResult? Best(StopResultRules rules, VehicleState? vehicle, int today)
         {
-            var known = All(rules, vehicle, today).Where(r => r.Minutes >= rules.MinMinutes && r.SalesCents > 0).ToList();
+            var known = All(rules, vehicle, today).Where(r => r.OpenMinutes >= rules.MinMinutes && r.SalesCents > 0).ToList();
             return known.Count < 2 ? null : known.OrderByDescending(r => r.CentsPerHour).ThenBy(r => r.SpotKey, StringComparer.Ordinal).First();
         }
 
@@ -159,9 +159,9 @@ namespace FoodTrucks.Core.Fleet
             if (result.UnstaffedMinutes >= rules.UnstaffedShare * result.OpenMinutes && result.UnstaffedMinutes > 0) return StopAdvice.NobodyServing;
             if (result.MinutesSoldOut >= (long)rules.SoldOutMinutes * result.Visits || result.NothingLeftShare >= rules.LostShare) return StopAdvice.SoldOut;
             if (result.WaitingShare >= rules.LostShare) return StopAdvice.SlowService;
-            var others = all.Where(r => r != result && r.Minutes >= rules.MinMinutes).ToList();
-            if (result.Minutes < rules.MinMinutes || others.Count == 0) return StopAdvice.Good;
-            var usual = others.Sum(r => (double)r.SalesCents) * 60 / others.Sum(r => (double)r.Minutes);
+            var others = all.Where(r => r != result && r.OpenMinutes >= rules.MinMinutes).ToList();
+            if (result.OpenMinutes < rules.MinMinutes || others.Count == 0) return StopAdvice.Good;
+            var usual = others.Sum(r => (double)r.SalesCents) * 60 / others.Sum(r => (double)r.OpenMinutes);
             return usual > 0 && result.CentsPerHour < rules.QuietShare * usual ? StopAdvice.Quiet : StopAdvice.Good;
         }
     }
