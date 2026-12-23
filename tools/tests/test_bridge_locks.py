@@ -18,7 +18,10 @@ class LockClientTests(unittest.TestCase):
             self.assertEqual(a,locks.token('agent1',owner='a'))
             self.assertNotEqual(a,locks.token('normal',create=True,owner='a'))
             self.assertNotEqual(a,locks.token('agent1',create=True,owner='b'))
-            for path in Path(root).glob('*.json'): self.assertEqual(path.stat().st_mode & 0o777,0o600)
+            tokens=list(Path(root).glob('*.json'))
+            self.assertEqual(len(tokens),3)
+            if os.name=='posix':
+                for path in tokens: self.assertEqual(path.stat().st_mode & 0o777,0o600)
     def test_client_attaches_token_and_pins_before_mutating(self):
         with patch.dict(os.environ,{'BA_LOCK_TOKEN':'a'*64},clear=True):
             b=Bridge('http://127.0.0.1:18330'); requests=[]

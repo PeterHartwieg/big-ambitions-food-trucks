@@ -9,6 +9,7 @@ import zipfile
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
+from portable import make_link
 PACKAGE = runpy.run_path(str(TOOLS / 'package-release.py'))
 
 
@@ -93,7 +94,7 @@ class ReleasePackageTests(unittest.TestCase):
         self.manifest.write_text(original + original.splitlines()[0] + '\n')
         with self.assertRaisesRegex(ValueError, 'duplicate'): self.package()
         self.manifest.write_text(original)
-        (self.source / 'linked-directory').symlink_to(self.root, target_is_directory=True)
+        make_link(self.source / 'linked-directory', self.root)
         with self.assertRaisesRegex(ValueError, 'symlink'): self.package()
 
     def test_missing_mac_bundle_or_license_refused_even_with_rehashed_manifest(self):

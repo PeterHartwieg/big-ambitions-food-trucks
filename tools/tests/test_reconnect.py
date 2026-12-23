@@ -3,7 +3,6 @@ import io
 import json
 import os
 from pathlib import Path
-import selectors
 import subprocess
 import sys
 import tempfile
@@ -16,6 +15,7 @@ sys.path.insert(0, str(TOOLS))
 from ftlib.bridge import BridgeError
 from ftlib.mcp import respond
 from offline_transport import OfflineSession
+from portable import read_line
 
 
 MCP_BOOT = '''
@@ -160,12 +160,7 @@ class PersistentMCPTests(unittest.TestCase):
                 identifier += 1
                 process.stdin.write(json.dumps({'jsonrpc':'2.0', 'id':identifier, 'method':method, 'params':params or {}})+'\n')
                 process.stdin.flush()
-                with selectors.DefaultSelector() as selector:
-                    selector.register(process.stdout, selectors.EVENT_READ)
-                    self.assertTrue(selector.select(10), 'MCP did not reply')
-                line = process.stdout.readline()
-                self.assertTrue(line, 'MCP exited before replying')
-                reply = json.loads(line)
+                reply = json.loads(read_line(process))
                 self.assertEqual(reply['id'], identifier)
                 return reply['result']
             def tool(name, args=None): return request('tools/call', {'name':name, 'arguments':args or {}})

@@ -3,7 +3,6 @@ from collections import Counter
 import json
 import os
 from pathlib import Path
-import selectors
 import struct
 import subprocess
 import sys
@@ -21,25 +20,15 @@ from ftlib.logcheck import Rule, always_on, check_log, read_rules
 from ftlib.paths import lookup, meets, parse_args, PathError
 from ftlib.scenario import Runner, read_scenario, validate
 from ftlib.shots import contact_sheet, fetch_shot
-
-
-def line_from_pipe(process):
-    with selectors.DefaultSelector() as selector:
-        selector.register(process.stdout, selectors.EVENT_READ)
-        if not selector.select(10):
-            raise AssertionError('Process did not return a line within 10 seconds')
-    line = process.stdout.readline()
-    if not line:
-        raise AssertionError('Process exited without returning a line: ' + process.stderr.read().strip())
-    return line
+from portable import read_line
 
 
 class MockSession:
     def __enter__(self):
-        self.process = subprocess.Popen([str(TOOLS / 'mock-bridge'), '--port', '0', '--clock-rate', '100'],
+        self.process = subprocess.Popen([sys.executable, str(TOOLS / 'mock-bridge'), '--port', '0', '--clock-rate', '100'],
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
-            self.url = line_from_pipe(self.process).strip().split()[-1]
+            self.url = read_line(self.process).strip().split()[-1]
             assert self.url.startswith('http://127.0.0.1:')
             self.bridge = Bridge(self.url)
             return self
@@ -61,7 +50,7 @@ if OFFLINE:
 def entry_command(entry, *args):
     if OFFLINE:
         return [sys.executable, '-c', BOOT, str(TOOLS), str(TOOLS / entry), *args]
-    return [str(TOOLS / entry), *args]
+    return [sys.executable, str(TOOLS / entry), *args]
 
 
 class PathsTests(unittest.TestCase):
@@ -323,7 +312,7 @@ class MCPTests(unittest.TestCase):
         def request(method,params=None,identifier=1):
             process.stdin.write(json.dumps({'jsonrpc':'2.0','id':identifier,'method':method,'params':params or {}})+'\n')
             process.stdin.flush()
-            return json.loads(line_from_pipe(process))
+            return json.loads(read_line(process))
         try:
             init=request('initialize',{'protocolVersion':'2025-06-18','capabilities':{},'clientInfo':{'name':'unit','version':'1'}})
             self.assertEqual(init['result']['protocolVersion'],'2025-06-18')
@@ -369,7 +358,7 @@ class MCPTests(unittest.TestCase):
             self.assertTrue(invalid['result']['isError'])
             self.assertEqual(request('unknown')['error']['code'],-32601)
             process.stdin.write('broken JSON\n');process.stdin.flush()
-            self.assertEqual(json.loads(line_from_pipe(process))['error']['code'],-32700)
+            self.assertEqual(json.loads(read_line(process))['error']['code'],-32700)
         finally:
             process.stdin.close()
             process.wait(timeout=10)
