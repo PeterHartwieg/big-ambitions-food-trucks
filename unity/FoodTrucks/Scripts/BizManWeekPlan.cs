@@ -188,6 +188,7 @@ namespace FoodTrucks
             if (schedule != null && WeekPlan.StopsOf(schedule, day).Count > 0) VehiclePageDrawings.Route(map, schedule, day, instance, vehicle);
             else map.Paragraph(Text("foodtrucks:bizman_page_route_no_stops"));
 
+            VehicleResults.Day(column, rules.StopResults, vehicle, kind, day);
             Shifts(column, rules, vehicle, id, kind, day, routeDays, crew, canWrite);
         }
 
@@ -795,7 +796,7 @@ namespace FoodTrucks
             RouteStops.AddWithDefaultTimes(id, day, position, heading, BizManVehiclePage.RefreshLater);
         }
 
-        private static string DayName(DayOfWeek day) => Text("foodtrucks:weekday_" + day.ToString().ToLowerInvariant());
+        internal static string DayName(DayOfWeek day) => Text("foodtrucks:weekday_" + day.ToString().ToLowerInvariant());
 
         private static RectTransform Rect(string name, Transform parent)
         {

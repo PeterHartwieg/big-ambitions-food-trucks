@@ -26,7 +26,7 @@ def token(instance, create=False, owner=None):
         if create: raise RuntimeError('Set BA_LOCK_OWNER to a unique name for this agent/session before acquiring a lock')
         return None
     key = hashlib.sha256(json.dumps(['local-mac' if instance == 'agentmac' else HOST, instance, owner]).encode()).hexdigest()
-    directory = Path(os.environ.get('BA_LOCK_TOKEN_DIR', Path.home()/'.big-ambitions-bridge/client-tokens'))
+    directory = Path(os.environ.get('BA_LOCK_TOKEN_DIR') or Path.home()/'.big-ambitions-bridge/client-tokens')
     path = directory/(key+'.json')
     if create:
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)

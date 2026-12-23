@@ -309,7 +309,7 @@ namespace FoodTrucks
             return best ?? $"{Math.Round(x / 10.0) * 10:F0}:{Math.Round(z / 10.0) * 10:F0}";
         }
 
-        private static bool TryParsePitch(string key, out double x, out double z)
+        internal static bool TryParsePitch(string key, out double x, out double z)
         {
             x = z = 0;
             var parts = key.Split(':');

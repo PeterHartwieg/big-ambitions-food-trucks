@@ -107,6 +107,7 @@ namespace FoodTrucks.Core.Saves
         public long MarketingPaidCents { get; set; }
         public int? MarketingPreviousDay { get; set; }
         public string? MarketingPreviousLevel { get; set; }
+        public List<StopVisit> StopVisits { get; set; } = new List<StopVisit>();
 
         [JsonExtensionData]
         public IDictionary<string, JToken> ExtensionData { get; set; } = new Dictionary<string, JToken>();

@@ -35,6 +35,21 @@ Per-vehicle marketing on the BizMan vehicle page ([design](docs/design.md#market
 | MK6 | Skip several days with marketing off, then pick a level | No charge for skipped days or on picking; one charge at the next midnight | Checked 2026-11-07, Windows rig |
 | MK7 | Save and load the same day after picking; then load a save from before marketing | No charge after the load and the booking survives. The old save has no level and loads without error | Checked 2026-11-07, Windows rig |
 
+## Stop results
+
+Results and advice per stop on the BizMan vehicle page ([design](docs/design.md#stop-results), thresholds in [data/rules.json](data/rules.json)). Core, soak and production-view harness checks pass. All rows are pending in game. The bridge's `day_summary` returns the saved `visits` for comparison.
+
+| Check | Do | Look for | Evidence |
+| --- | --- | --- | --- |
+| SR1 | Load a save from before this feature; open a vehicle's Overview and Week plan | "Last 7 days" and the day's results box say there are no results yet; loads without error; both boxes fit their columns | Pending |
+| SR2 | Work a cart window with a visible queue for two hours, stop, close; compare with `day_summary` | Served, sales and open time match the day's books; walk-aways match the closing line in Player.log ("walked away: ..."); held orders are counted once | Pending |
+| SR3 | Run a truck route with one worker at a busy stop, then with two | The stop first shows walk-aways in red and the line advice; after two staffed visits the share falls | Pending |
+| SR4 | Send a crew out with little stock | The stop shows "Food ran out ... before closing" with the time left until its planned closing time; Overview names it under "Most to gain" | Pending |
+| SR5 | Leave an open cart unstaffed for an hour, then come back | "Open with nobody serving" shows the hour; the advice names it before the line | Pending |
+| SR6 | Run a stop past midnight, for example Friday 20:00 to 02:00 | One Friday result with all its sales; nothing under Saturday | Pending |
+| SR7 | Save, reload, sleep through a day; then remove a stop from the route | Results survive; skipped time is counted once; the removed stop stays listed by address below the route's stops | Pending |
+| SR8 | Sell out early at a pitch, save and reload, then run a second shift there the same day | `minutes_sold_out` from the first shift stays; the food advice still shows | Pending |
+
 ## Daily shift limit
 
 A crew member can work at most `fleet.schedules.maxShiftHours` (12 in [data/rules.json](data/rules.json)) per calendar day on a vehicle's Schedule tab. Issue #14, shipped in 0.10.11 by PR #33. Core and production-method harness checks pass. All rows are pending in game, and the 0.10.11 package was not run in game (Peter dropped the combined smoke on 2026-11-01).

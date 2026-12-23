@@ -52,6 +52,7 @@ namespace FoodTrucks.Core.Fleet
                 vehicle.OpenPitch = null;
                 vehicle.PremiumSpot = null;
                 vehicle.StockBatches.Clear();
+                vehicle.StopVisits.Clear();
             }
             Commissaries.Release(state.Commissary, id);
             state.Commissary.PendingCleaning.Remove(id);

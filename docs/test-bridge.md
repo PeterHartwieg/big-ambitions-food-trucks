@@ -192,7 +192,7 @@ Positions are world metres (`x`, `y`, `z`); `heading` is degrees clockwise from 
 | `fixture` | FT | `{ "name": "logistics", "site"?, "stock"?, "targets"?, "vehicle"? }` | Builds a logistics supply chain to a commissary in the loaded FT save. See [Logistics fixture](#logistics-fixture) |
 | `logistics` | city; FT for `run` | `{ "op": "status" \| "run", "warehouse"? }` | Reads warehouse plans, or runs the game's 02:00 warehouse deliveries now and completes them inside the call |
 | `parks` | read | `{}` | Park triggers with kind, neighbourhood, bounds, centre and the 5 nearest entrances within 150 m |
-| `day_summary` | read | `{ "day"? }` | The mod's books for one day: per-vehicle ledger lines, units sold (today and yesterday only), stops and minutes, cargo now, fleet lines |
+| `day_summary` | read | `{ "day"? }` | The mod's books for one day: per-vehicle ledger lines, units sold (today and yesterday only), stops and minutes, saved stop results (`visits`, 14 days), cargo now, fleet lines |
 | `places` | read | `{ "radius"?: 20..500 }` | Up to 40 buildings round the player: address, name, type, business, commissary. No demand figures |
 | `map` | read | `{ "op": "filters" }` or `{ "filter", "limit"? }` | The city map's highlights as data (`for_rent[:type]`, `business:<type>`, `for_sale`, `yours`, `offices`, `factories`, `nightlife`, `shows`, `pitches`, `commissaries`), nearest first, at most 100 |
 | `use` | city for `list`; FT for `click` | `{ "op": "list", "radius"?: 3..80 }`, `{ "op": "click", "id" }` | A left click on a world thing. Buildings enter through native navigation and `Interact`. Refused while paused, in a taxi, a time skip, the subway, the designer or while placing |

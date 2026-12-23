@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
+from portable import make_link
 INSTALL = runpy.run_path(str(TOOLS / 'install-local-mac.py'))
 BUNDLES = runpy.run_path(str(TOOLS / 'validate-bundles.py'))
 
@@ -66,7 +67,7 @@ class MacPackageTests(unittest.TestCase):
 
     def test_symlinked_package_file_and_manifest_traversal_refused(self):
         link = self.package / 'link'
-        link.symlink_to(self.target / 'old.dll')
+        make_link(link, self.target / 'old.dll')
         with self.assertRaisesRegex(ValueError, 'symlink'): self.install()
         link.unlink()
         self.manifest.write_text(self.manifest.read_text() + '0' * 64 + '  ../outside\n')

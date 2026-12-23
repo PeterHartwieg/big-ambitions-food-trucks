@@ -38,6 +38,7 @@ namespace FoodTrucks
                     ["profit"] = D(v.ProfitCents),
                     ["sold"] = v.Sold == null ? null : new JArray(v.Sold.Select(s => new JObject { ["item"] = s.Item, ["units"] = s.Units })),
                     ["stops_served"] = v.StopsServed, ["minutes_open"] = v.MinutesOpen,
+                    ["visits"] = Visits(StreetSales.Find(state, v.VehicleId), day),
                     ["stock_now"] = instance == null ? null : new JArray(instance.cargoInstances
                         .Where(c => c != null && c.amount > 0 && FoodTrucksMod.KindOf(instance.vehicleTypeName) != null)
                         .GroupBy(c => c.itemName)
@@ -56,6 +57,15 @@ namespace FoodTrucks
                 ["vehicles"] = vehicles,
             };
         }
+
+        private static JArray Visits(VehicleState? vehicle, int day) =>
+            new JArray((vehicle?.StopVisits ?? new List<StopVisit>()).Where(v => v.Day == day).Select(v => new JObject
+            {
+                ["spot"] = v.SpotKey, ["minutes"] = v.Minutes, ["unstaffed_minutes"] = v.UnstaffedMinutes,
+                ["customers"] = v.Customers, ["units"] = v.Units, ["sales"] = v.SalesCents / 100.0,
+                ["gave_up"] = v.GaveUp, ["queue_full"] = v.QueueFull, ["nothing_left"] = v.NothingLeft,
+                ["sold_out_at"] = v.SoldOutAt, ["minutes_sold_out"] = v.MinutesSoldOut,
+            }));
 
         private static JToken PlacesCommand(JObject args)
         {

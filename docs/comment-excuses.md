@@ -25,7 +25,7 @@ Code comments are banned (see `AGENTS.md`). The comments listed here were kept b
 - `Core/Pitches/PitchBonus.cs:49-51` temporary
 - `Core/Pitches/PitchState.cs:26` temporary
 - `Core/Saves/FleetReport.cs:47-49` known-gap
-- `Core/Saves/SaveState.cs:121-122` known-gap
+- `Core/Saves/SaveState.cs:122-123` known-gap
 - `Core/Selling/CartTuning.cs:7` temporary
 - `Core/Selling/SalesRate.cs:5-7` temporary
 - `Core/Selling/Storage.cs:238-246` imperfect-choice
@@ -48,8 +48,8 @@ Code comments are banned (see `AGENTS.md`). The comments listed here were kept b
 - `tests/Fleet/HatchSideTests.cs:105` workaround
 - `tests/Fleet/ServingTimeTests.cs:38` workaround
 - `tests/Fleet/WeekPlanRunnerTests.cs:11-13` known-gap
-- `tests/Soak/SoakWorld.cs:259` imperfect-choice
-- `tests/Soak/SoakWorld.cs:610-612` known-gap
+- `tests/Soak/SoakWorld.cs:260` imperfect-choice
+- `tests/Soak/SoakWorld.cs:619-621` known-gap
 - `tools/Park-Windows.ps1:1-2` workaround
 - `tools/balance/CartModel.cs:11` known-gap
 - `tools/balance/Program.cs:30-33` imperfect-choice
@@ -60,7 +60,7 @@ Code comments are banned (see `AGENTS.md`). The comments listed here were kept b
 - `tools/ftlib/shots.py:26` workaround
 - `tools/game-lock.sh:1-2` temporary
 - `tools/mock-bridge:143-144` imperfect-choice
-- `tools/mock-bridge:1877` imperfect-choice
+- `tools/mock-bridge:1898` imperfect-choice
 - `tools/run-remote.sh:30` workaround
 - `tools/tests/crew_probe_shape/Scenarios.cs:68` known-gap
 - `tools/tests/event_locations/Scenarios.cs:235` imperfect-choice

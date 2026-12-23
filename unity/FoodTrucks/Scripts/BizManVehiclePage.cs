@@ -280,6 +280,7 @@ namespace FoodTrucks
             CommissarySpace(second, state, id, kind);
             Partner(third, state, id, instance, canWrite);
             Marketing(third, vehicle, kind, id, canWrite);
+            VehicleResults.Week(third, rules.StopResults, vehicle, kind);
             foreach (var column in new[] { first, second, third })
                 LayoutRebuilder.MarkLayoutForRebuild((RectTransform)column);
         }
