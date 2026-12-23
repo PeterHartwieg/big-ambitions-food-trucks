@@ -82,6 +82,8 @@ Developer actions and the test bridge require `-foodtrucks-test`; normal players
 
 **Not released yet:** a versioned vendor API lets another mod bring its own customers to crew-run carts and trucks; Street Food keeps selling, booking and paying. It is inert without such a mod: saves and customers stay as before. Core checks pass; the Unity build and in-game checks are pending ([contract and status](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/docs/vendor-api.md)).
 
+**Not released yet:** each vehicle's BizMan page shows results per stop: open time, customers served, who walked away and why, sales an hour and one suggestion, such as adding a worker or loading more food. Core and view checks pass; in-game checks are pending ([checks](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/CHECKS.md#stop-results)).
+
 MIT, see `LICENSE.txt`. The truck uses the SDK example's physics setup and dirt textures. Harmony's notice is included in `Dependencies/Harmony-LICENSE.txt`.
 
 ## Evidence
@@ -98,4 +100,5 @@ Checked means seen in game on the named rig and date. Pending means not yet run 
 | Event and catering addresses (0.10.8) | Partly checked | Focused Windows passes on 25 October 2026; some legacy cases pending ([details](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/CHECKS.md#event-and-catering-addresses)) |
 | Truck logos and drinks fridge (0.10.6, 0.10.7) | Checked on Mac | Editing, reload, removal and fridge stock; rendered shop and wider lifecycle checks pending ([details](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/CHECKS.md#truck-logos-and-cooler)) |
 | Cart sale and unlimited rosters (0.10.4, 0.10.5) | Checked | Mac stocked sale, cancel, payroll and reload; Windows empty-cart sale, cancel and reload, 23 October 2026 ([details](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/CHECKS.md#cart-sale-and-rosters)) |
+| Stop results | Pending | In source, not in a released package; automated checks only ([details](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/CHECKS.md#stop-results)) |
 | Vendor API v1 | Pending | In source, not in a released package; in-game checks pending ([details](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/CHECKS.md#vendor-api-v1)) |

@@ -112,6 +112,7 @@ internal sealed partial class SoakWorld
                     PayTakings(false);
                     CatchUpDeferred();
                     CheckLedger(Day - 1);
+                    CheckVisits();
                     SalesLedger.MarkInSummary(state, Day - 1);
                 }
                 CountRouteHours(hour);
@@ -366,6 +367,7 @@ internal sealed partial class SoakWorld
         if (Menu.FromCargo(ShippedData.Tables, v.VehicleType, Lines(v)).Menu.PickNext(Stock(v)) == null) return;
         v.IsOpen = true;
         v.HireStop = stop;
+        v.OpenPitch = stop == null ? "player" : v.Schedule!.Stops[stop.Value].SpotKey;
         v.Service = SalesSimulator.Open(SeededRandom.SeedFor(v.VehicleId, Day) ^ seed);
         vans[v.VehicleId].SoldThrough = SalesClock.Start(minute);
         Note($"{v.VehicleId}: opened at {minute:F2}, hire stop={stop}");
@@ -374,7 +376,7 @@ internal sealed partial class SoakWorld
     private void Close(VehicleState v)
     {
         if (v.Service != null) SalesSimulator.Close(v.Service);
-        v.Service = null; v.IsOpen = false; v.HireStop = null;
+        v.Service = null; v.IsOpen = false; v.HireStop = null; v.OpenPitch = null;
         if (atWindow == v.VehicleId) atWindow = null;
     }
 
@@ -397,6 +399,8 @@ internal sealed partial class SoakWorld
             var result = simulator.Advance(v.Service, input, SalesClock.Elapsed(clock, end));
             Require(result.Draws.Sum(p => p.Value) == result.Sales.Count, "draws differ from sold units");
             if (CrewPay.OpenHourDue(v, (long)clock)) foreach (var e in team.Crew) CrewPay.Served(state, e, v.VehicleId, (long)clock);
+            var visit = StopVisits.Place(v, (long)clock, ShippedData.Tables.NightEndsMinute);
+            if (visit != null) RecordVisit(v, visit.Value, result, SalesClock.Elapsed(clock, end), team.Skills.Count > 0);
             foreach (var sale in result.Sales)
             {
                 var soldAt = clock + sale.Minute - startMinute;
@@ -426,7 +430,12 @@ internal sealed partial class SoakWorld
                 if (player) playerSales++; else crewSales++;
             }
             van.SoldThrough += SalesClock.Elapsed(clock, end);
-            if (result.SoldOut) { Close(v); break; }
+            if (result.SoldOut)
+            {
+                if (visit != null) StopVisits.SoldOut(v, visit.Value, (long)van.SoldThrough);
+                Close(v);
+                break;
+            }
             input.Stock = Stock(v);
         }
     }

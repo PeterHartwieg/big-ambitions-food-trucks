@@ -68,18 +68,20 @@ namespace FoodTrucks
 
         private sealed class HeldSale
         {
-            public HeldSale(long customerId, List<string> items, double minute, bool inPerson)
+            public HeldSale(long customerId, List<string> items, double minute, bool inPerson, VisitPlace? visit)
             {
                 CustomerId = customerId;
                 Items = items;
                 Minute = minute;
                 InPerson = inPerson;
+                Visit = visit;
             }
 
             public long CustomerId { get; }
             public List<string> Items { get; }
             public double Minute { get; }
             public bool InPerson { get; }
+            public VisitPlace? Visit { get; }
         }
         private bool skipping;
 
@@ -391,6 +393,9 @@ namespace FoodTrucks
         internal static int ServiceDay(long absoluteMinute) =>
             ReputationBook.ServiceDay(absoluteMinute, DemandData.Tables?.NightEndsMinute ?? 5 * 60);
 
+        private static VisitPlace? VisitAt(VehicleState vehicle, long minute) =>
+            StopVisits.Place(vehicle, minute, DemandData.Tables?.NightEndsMinute ?? 5 * 60);
+
         internal static int ServiceDayNow() => ServiceDay(HireCrew.Now());
 
         private void LateUpdate()
@@ -605,6 +610,7 @@ namespace FoodTrucks
             var state = FoodTrucksSession.CurrentState;
             var closedAt = (long)Math.Floor(at ?? HireCrew.NowExact());
             var crewWindow = vehicle.HireStop != null || HireCrew.OnShift(vehicle, closedAt).Count > 0;
+            if (messageKey == "foodtrucks:notification_sold_out" && VisitAt(vehicle, closedAt) is { } soldOutAt) StopVisits.SoldOut(vehicle, soldOutAt, closedAt);
             vehicle.OpenPitch = null;
             if (state != null)
             {
@@ -814,6 +820,8 @@ namespace FoodTrucks
             if (elapsed > SalesTick.MaxCatchUpMinutes) return;
             if (window.Servers > 0) Partners.Worked(state, vehicle, spot, (long)Math.Floor(from), elapsed);
             HireCrew.Served(state, vehicle, window.Crew, (long)Math.Floor(from));
+            var visit = VisitAt(vehicle, (long)Math.Floor(from));
+            if (visit != null) StopVisits.Open(vehicle, visit.Value, elapsed, staffed: window.Servers > 0, rules.StopResults.KeepDays);
 
             if (state.Vendor != null)
             {
@@ -832,6 +840,7 @@ namespace FoodTrucks
             var result = simulator.Advance(vehicle.Service, Input(tables, plan, window.Servers, window), elapsed);
             var inPerson = atWindow;
             CountLost(vehicle.VehicleId, result);
+            if (visit != null) StopVisits.Left(vehicle, visit.Value, result);
             var failed = false;
             var showing = !ServingWork.Accelerated && !inSkip && CartQueueView.Showing(vehicle.VehicleId);
             foreach (var customer in result.Sales.GroupBy(s => s.CustomerId))
@@ -841,9 +850,9 @@ namespace FoodTrucks
                 if (showing)
                 {
                     if (!held.TryGetValue(vehicle.VehicleId, out var list)) held[vehicle.VehicleId] = list = new List<HeldSale>();
-                    list.Add(new HeldSale(customer.Key, items, soldAt, inPerson));
+                    list.Add(new HeldSale(customer.Key, items, soldAt, inPerson, visit));
                 }
-                else if (!ServeCustomer(state, vehicle, cart, plan.Menu.Menu, items, inPerson, soldAt))
+                else if (!ServeCustomer(state, vehicle, cart, plan.Menu.Menu, items, inPerson, visit, soldAt))
                 {
                     failed = true;
                     break;
@@ -906,7 +915,7 @@ namespace FoodTrucks
                 list.Remove(sale);
                 paid = true;
                 bool ok;
-                try { ok = ServeCustomer(state, vehicle, cart, menu, sale.Items, sale.InPerson, sale.Minute); }
+                try { ok = ServeCustomer(state, vehicle, cart, menu, sale.Items, sale.InPerson, sale.Visit, sale.Minute); }
                 catch (Exception ex)
                 {
                     Log.Error($"Cart {vehicle.VehicleId}: paying held sale for customer {sale.CustomerId}: {ex}");
@@ -972,7 +981,7 @@ namespace FoodTrucks
             return spot;
         }
 
-        private bool ServeCustomer(SaveState state, VehicleState vehicle, VehicleInstance cart, Menu menu, List<string> items, bool inPerson, double? at = null)
+        private bool ServeCustomer(SaveState state, VehicleState vehicle, VehicleInstance cart, Menu menu, List<string> items, bool inPerson, VisitPlace? visit, double? at = null)
         {
             var labels = new List<string>();
             long cents = 0;
@@ -988,6 +997,7 @@ namespace FoodTrucks
                 labels.Add(LocalizorManager.GetLocalization(item, null));
                 cents += sold;
             }
+            if (visit != null) StopVisits.Served(vehicle, visit.Value, labels.Count, cents);
             if (!inPerson)
             {
                 crewBatch.TryGetValue(vehicle.VehicleId, out var batch);
@@ -1286,6 +1296,7 @@ namespace FoodTrucks
             if (self == null || !self.enabled || state == null || !FoodTrucksSession.CanWrite || vehicle == null || cart == null) return -1;
             var cents = self.SellItem(state, vehicle, cart, item, inPerson: false, at: minute);
             if (cents < 0) return -1;
+            if (VisitAt(vehicle, minute) is { } visit) StopVisits.Served(vehicle, visit, 1, cents);
             self.crewBatch.TryGetValue(vehicleId, out var batch);
             self.crewBatch[vehicleId] = (batch.Customers + 1, batch.Items + 1, batch.Cents + cents);
             self.FlushCrewSales(vehicle, cart, minute);

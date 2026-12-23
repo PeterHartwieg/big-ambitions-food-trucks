@@ -17,7 +17,7 @@ namespace FoodTrucks.Core.Rules
 
         private RuleTables(DataReader r, JObject root)
         {
-            r.OnlyKeys(root, "schemaVersion", "queue", "service", "health", "regulars", "competition", "fleet", "catering", "liveCrowds", "commissary", "marketing");
+            r.OnlyKeys(root, "schemaVersion", "queue", "service", "health", "regulars", "competition", "fleet", "catering", "liveCrowds", "commissary", "marketing", "stopResults");
             r.SchemaVersion(root, SchemaVersion);
             Queue = QueueRules.Read(r, r.Object(root, "queue"));
             Service = ServiceRules.Read(r, r.Object(root, "service"));
@@ -29,6 +29,7 @@ namespace FoodTrucks.Core.Rules
             Commissary = CommissaryRules.Read(r, r.Object(root, "commissary"));
             LiveCrowds = LiveCrowds.Read(r, r.Object(root, "liveCrowds"));
             Marketing = MarketingRules.Read(r, r.Object(root, "marketing"));
+            StopResults = StopResultRules.Read(r, r.Object(root, "stopResults"));
         }
 
         public QueueRules Queue { get; }
@@ -41,6 +42,7 @@ namespace FoodTrucks.Core.Rules
         public CommissaryRules Commissary { get; }
         public LiveCrowds LiveCrowds { get; }
         public MarketingRules Marketing { get; }
+        public StopResultRules StopResults { get; }
 
         public static RuleTables Parse(string? json)
         {

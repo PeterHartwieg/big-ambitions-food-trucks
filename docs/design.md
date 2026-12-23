@@ -99,6 +99,18 @@ Food Trucks is a public Workshop mod for Big Ambitions that adds street food as 
 - Econoview has an itemized Marketing line. The fleet page's average daily income includes the fee.
 - Price rationale (modeled at 20 passers an hour, shipped lower): [marketing.md](balance/marketing.md). Shipped in 0.10.12 ([#36](https://github.com/PeterHartwieg/big-ambitions-food-trucks/pull/36)).
 
+### Stop results
+
+- Each vehicle keeps one result per working day and pitch: open and unstaffed minutes, customers, units, sales, walk-aways by reason, and the time left when it sold out. Thresholds and the 14-day window live in [rules.json](../data/rules.json) under `stopResults`.
+- Results are display only. They never change demand, sales, reputation or the accounts, and the ledger stays the source for money.
+- A crew's visit is filed under its stop's weekday, also after midnight. A player's visit uses the working day, which ends when the night does.
+- A sale counts when it is booked. A held order keeps the visit it was made in, so closing or moving on cannot shift it.
+- Core picks one piece of advice per stop, in this order: nobody serving, sold out, slow line, quiet. An unstaffed window causes a queue, so the cause is named before its effect.
+- Quiet compares a stop with the same vehicle's other stops, so it needs no fixed income target and survives balance changes.
+- Missed sales are an estimate from the stop's own averages and are always shown with "about".
+- Unusable saved results are dropped with a log line. They never make a save unreadable. The field is additive, so the save schema stays 2.
+- While another mod owns a window through the vendor API, its sales and open time count. Its walk-aways are not known and show as none.
+
 ### Events, catering and legacy locations
 
 - City events and catering use real building addresses in the game's own format. Street IDs are not locale keys, so the mod resolves addresses through the native address helper, never `Localizor`.

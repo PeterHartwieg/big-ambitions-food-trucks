@@ -215,6 +215,7 @@ class Mock:
         self.ledger = {}
         self.sold = {}
         self.visits = {}
+        self.stop_sales = {}
         self.life = {'inside': None, 'hands': None, 'homes': [], 'beds': {}, 'bed_floors': {}, 'taxi': False, 'course_minutes': 0,
                      'dropped': [], 'handtrucks': [], 'drop_blocked': False, 'floorplan_blocked': False, 'floorplan_unreachable': False,
                      'use_on_navmesh': True, 'use_route': 'complete', 'use_navigation_blockers': [],
@@ -226,7 +227,7 @@ class Mock:
     def store(self, name):
         self.saves[name] = copy.deepcopy({key: getattr(self, key) for key in
             ('state', 'character', 'absolute', 'employees', 'selected', 'order_number', 'routes', 'takings', 'hours', 'phone_texts', 'logistics',
-             'plans', 'ledger', 'sold', 'visits', 'fees_paid', 'life')})
+             'plans', 'ledger', 'sold', 'visits', 'stop_sales', 'fees_paid', 'life')})
 
     def save_city(self, name):
         if self.save_in_progress: raise ValueError('A save is already being written; try again in a moment.')
@@ -455,6 +456,21 @@ class Mock:
         if line=='sales': entry['revenue']+=cents
         if line=='stock_cost': entry['stock_cost']+=cents
 
+    def day_stops(self, vid, day):
+        return sorted((s for s in self.plans.get(vid,[]) if s['day']==WEEK[(day-1)%7]),key=lambda s:s['open'])
+
+    def stop_visits(self, vid, day):
+        route=self.day_stops(vid,day)
+        sales=self.stop_sales.get(vid,{}).get(str(day),{})
+        rows=[]
+        for index,minutes in self.visits.get(vid,{}).get(str(day),{}).items():
+            stop=route[int(index)] if int(index)<len(route) else None
+            count=sales.get(index,0)
+            rows.append({'spot':f"{round(stop['x']/10)*10}:{round(stop['z']/10)*10}" if stop else index,'minutes':minutes,'unstaffed_minutes':0,
+                         'customers':count,'units':count,'sales':count*SALE_CENTS/100,'gave_up':0,'queue_full':0,'nothing_left':0,
+                         'sold_out_at':None,'minutes_sold_out':0})
+        return rows
+
     def day_summary(self, args):
         today=self.state['clock']['day']
         asked=num(args,'day')
@@ -475,6 +491,7 @@ class Mock:
                              'sold':sorted(({'item':k,'units':n} for k,n in sold.items() if n>0),key=lambda r:(-r['units'],r['item'])) if detailed else None,
                              'stops_served':sum(1 for m in visits.values() if m>0) if detailed else None,
                              'minutes_open':sum(visits.values()) if detailed else None,
+                             'visits':self.stop_visits(vid,day),
                              'stock_now':None if v is None else [{'key':s['key'],'amount':s['amount']} for s in v['stock'] if s['amount']>0]+
                                          [{'key':next(k for k,n in PIECES.items() if n==p['item']),'amount':1} for p in v['pieces'] if p['item'] in PIECES.values()]})
         fleet_profit=entry['revenue']-entry['stock_cost']-entry['delivery_fees']-sum(l[k] for l in entry['vehicles'].values() for k in ('wages','parking','permit','commissary_rent','overnight_fines'))
@@ -1161,6 +1178,10 @@ class Mock:
                     self.book(day, v['id'], 'stock_cost', int(round(CATALOG.get(stock['key'], ('', 500, 1.5))[2]*100)))
                     sold = self.sold.setdefault(v['id'], {}).setdefault(str(day), {})
                     sold[stock['key']] = sold.get(stock['key'], 0) + 1
+                    stop = next((str(i) for i, s in enumerate(self.day_stops(v['id'], day)) if s['open'] <= m < s['close']), None)
+                    if stop is not None and stop in self.visits.get(v['id'], {}).get(str(day), {}):
+                        sales = self.stop_sales.setdefault(v['id'], {}).setdefault(str(day), {})
+                        sales[stop] = sales.get(stop, 0) + 1
                     self.state['ledger_today']['sales_waiting'] += SALE_CENTS/100
                     self.state['ledger_today']['crew_waiting'] += SALE_CENTS/100
                     self.takings[(v['id'], day)] = self.takings.get((v['id'], day), 0) + 1

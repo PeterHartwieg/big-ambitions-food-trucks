@@ -221,6 +221,13 @@ class PlaythroughRunTests(unittest.TestCase):
             if r['vehicle'] != 'fleet' and int(r['day']) >= 2:
                 self.assertGreater(float(r['revenue']), 0)
                 self.assertEqual(r['stops_served'], '3')
+        row = next(v for v in self.session.mock.day_summary({'day': 2})['vehicles'] if v['id'] == meta['vehicles']['cart'])
+        self.assertEqual(len(row['visits']), 3)
+        self.assertTrue(all(v['minutes'] > 0 for v in row['visits']))
+        self.assertAlmostEqual(sum(v['sales'] for v in row['visits']), row['sales'])
+        source = (TOOLS.parent / 'unity/FoodTrucks/Scripts/TestBridgePlaythrough.cs').read_text(encoding='utf-8')
+        for key in row['visits'][0]:
+            self.assertIn(f'["{key}"]', source)
         self.assertEqual(len(meta['plan']['changes']), 2)
         self.assertEqual(len(json.loads((run / 'run.json').read_text())['changes_done']), 2)
         self.assertEqual(self.main('check', '--run', 'a'), 0, self.lines)
@@ -373,8 +380,9 @@ class BridgeOpsParityTests(unittest.TestCase):
         row = reply['vehicles'][0]
         self.assertEqual(row['id'], v['id'])
         keys = {'id', 'kind', 'sales', 'catering', 'stock_cost', 'wages', 'parking', 'permit', 'commissary_rent', 'overnight_fines',
-                'profit', 'sold', 'stops_served', 'minutes_open', 'stock_now'}
+                'profit', 'sold', 'stops_served', 'minutes_open', 'visits', 'stock_now'}
         self.assertEqual(set(row), keys)
+        self.assertEqual(row['visits'], [])
         for key in keys | set(reply) | set(reply['fleet']):
             self.assertIn(f'["{key}"]', self.source)
         self.refused('day_summary', {'day': 5}, 'day is a whole day number from 1 to today (1).')

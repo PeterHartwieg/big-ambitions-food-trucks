@@ -118,6 +118,7 @@ namespace FoodTrucks.Core.Saves
                     if (vehicle == null) continue;
                     FoodTrucks.Core.Fleet.WeekPlan.Upgrade(vehicle);
                     notes.AddRange(FoodTrucks.Core.Fleet.WeekPlan.RepairShifts(vehicle));
+                    notes.AddRange(StopVisits.Repair(vehicle));
                 }
                 state.VehicleNumbers = FoodTrucks.Core.Fleet.FleetNames.Repaired(numbers);
                 ValidateState(state);
