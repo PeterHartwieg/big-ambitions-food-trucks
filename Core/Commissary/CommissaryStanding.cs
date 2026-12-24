@@ -285,7 +285,7 @@ namespace FoodTrucks.Core.Commissary
                     (nowDay, nowMinute), nowDay, line.CappedBoxes, standing.Id, countDay));
         }
 
-        private static int Booked(CommissaryState state, string itemName, int day)
+        internal static int Booked(CommissaryState state, string itemName, int day)
         {
             var week = CommissarySupply.WeekStart(day);
             return state.WeekBoxes.Where(w => w.ItemName == itemName && w.WeekStart == week).Sum(w => w.Boxes)

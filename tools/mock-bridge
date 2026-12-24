@@ -189,7 +189,7 @@ class Mock:
             'player': {'x': 0., 'y': 0., 'z': 0., 'heading': 0., 'in_vehicle': None, 'at_hatch': None, 'carrying': None,
                        'needs': {'energy': 100., 'hunger': 100., 'happiness': 80., 'happiness_modifiers': [], 'max': 100., 'collapse_at': -20., 'energy_off': False, 'going_to_hospital': False, 'kept_up': False}},
             'licence': {'until_day': None, 'permits': 0, 'course_done': False, 'todos': []},
-            'vehicles': [], 'commissary': {'spaces': [], 'orders': [], 'stock': [], 'unpaid': {'rent': 0, 'fines': 0}},
+            'vehicles': [], 'commissary': {'spaces': [], 'orders': [], 'stock': [], 'supply': [], 'unpaid': {'rent': 0, 'fines': 0}},
             'ledger_today': {'street_food': 0., 'sales_waiting': 0., 'crew_waiting': 0.}, 'notices_recent': list(self.recent)}
         self.absolute = 420
         self.work = None

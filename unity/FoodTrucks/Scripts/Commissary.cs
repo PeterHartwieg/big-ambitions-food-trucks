@@ -1469,16 +1469,18 @@ namespace FoodTrucks
                 ? tables.EquipmentIds.Select(tables.Equipment).Where(e => e != null).SelectMany(e => e!.GameItems)
                 : tables.ProductNames;
             foreach (var name in names.Distinct(StringComparer.Ordinal))
-            {
-                var item = ItemsGetter.GetByName(name, suppressError: true);
-                if (item == null) continue;
-                var price = item.GetWholesalePrice();
-                if (price <= 0f) price = item.DefaultMarketPrice * (SaveGameManager.Current?.gameVariables.marketPriceMultiplier ?? 1f);
-                var cents = (long)Math.Round(price * 100.0);
-                if (cents <= 0) continue;
-                list.Add((name, machines ? 1 : Math.Max(1, item.boxSize), cents));
-            }
+                if (Offer(name, machines) is { } offer) list.Add((name, offer.Box, offer.UnitCents));
             return list.OrderBy(i => LocalizorManager.GetLocalization(i.Item1, null), StringComparer.CurrentCulture).ToList();
+        }
+
+        internal static (int Box, long UnitCents)? Offer(string name, bool machine)
+        {
+            var item = ItemsGetter.GetByName(name, suppressError: true);
+            if (item == null) return null;
+            var price = item.GetWholesalePrice();
+            if (price <= 0f) price = item.DefaultMarketPrice * (SaveGameManager.Current?.gameVariables.marketPriceMultiplier ?? 1f);
+            var cents = (long)Math.Round(price * 100.0);
+            return cents <= 0 ? ((int, long)?)null : (machine ? 1 : Math.Max(1, item.boxSize), cents);
         }
 
         internal static List<CommissaryOrderForm.Line> FormLines(SaveState state, string siteId)
@@ -2003,7 +2005,7 @@ namespace FoodTrucks
             {
                 messageData = message,
                 Template = DialogEntry.TemplateType.Text,
-                OnConfirm = Guard(() => Form(siteId)),
+                OnConfirm = Guard(() => Supply(siteId)),
                 ConfirmTextOverride = LocalizorManager.Localize("foodtrucks:dialog_commissary_order_stock", (object?)null),
                 OnSecondOption = Guard(() => SpacesMenu(siteId, LocalizorManager.Localize("foodtrucks:dialog_commissary_spaces_menu", (object?)null))),
                 SecondOptionTextOverride = "foodtrucks:dialog_commissary_spaces_and_standing",
@@ -2176,6 +2178,37 @@ namespace FoodTrucks
             return Standing(siteId, index);
         }
 
+        private static DialogEntry? Supply(string siteId)
+        {
+            var refusal = Refusal(DemandData.Commissaries?.Site(siteId));
+            if (refusal != null) return refusal;
+            SupplyForecast? forecast = null;
+            CommissaryQuote? quote = null;
+            try
+            {
+                forecast = CommissarySupplyPlan.For(FoodTrucksSession.CurrentState!, siteId);
+                if (forecast != null) quote = CommissarySupplyPlan.Quote(forecast);
+            }
+            catch (Exception ex) { Log.Error("Commissary call, supply forecast: " + ex); }
+            if (forecast == null || forecast.RunningOut.Count == 0) return Form(siteId);
+            var key = quote == null ? "foodtrucks:dialog_commissary_supply_limit" : "foodtrucks:dialog_commissary_supply";
+            var data = new { items = CommissarySupplyPlan.Text(forecast) };
+            Notices.Send(Current.contact, new TextMessage(key, ToDictionary(data), read: true));
+            Log.Info($"Commissary call {siteId}: running out {string.Join(", ", forecast.RunningOut.Select(f => $"{f.ItemName} day {f.RunsOutDay}"))}; " +
+                     $"suggested {(quote == null ? "nothing" : string.Join(", ", quote.Lines.Select(l => $"{l.Boxes} {l.ItemName}")))}.");
+            return new DialogEntry
+            {
+                messageData = LocalizorManager.Localize(key, data),
+                Template = DialogEntry.TemplateType.Text,
+                OnConfirm = quote == null ? Guard(() => Form(siteId)) : Guard(() => ReadBack(siteId, quote)),
+                ConfirmTextOverride = LocalizorManager.Localize(quote == null ? "foodtrucks:dialog_commissary_supply_choose" : "foodtrucks:dialog_commissary_supply_suggest", (object?)null),
+                OnSecondOption = quote == null ? null! : Guard(() => Form(siteId)),
+                SecondOptionTextOverride = quote == null ? null! : "foodtrucks:dialog_commissary_supply_choose",
+                OnCancel = HangUp,
+                onCancelMessage = HangUpMessage()
+            };
+        }
+
         private static DialogEntry? Form(string siteId)
         {
             var site = DemandData.Commissaries?.Site(siteId);
@@ -2227,6 +2260,14 @@ namespace FoodTrucks
                 CartSelling.Notify("foodtrucks:notification", ("message", over));
                 return null;
             }
+            return ReadBack(siteId, quote);
+        }
+
+        private static DialogEntry? ReadBack(string siteId, CommissaryQuote quote)
+        {
+            var refusal = Refusal(DemandData.Commissaries?.Site(siteId));
+            if (refusal != null) return refusal;
+            var rules = DemandData.Rules!.Commissary!;
             CommissaryOrderForm.End("read back");
             var items = string.Join("<br>", quote.Lines.Select(LineText));
             Notices.SendFromPlayer(Current.contact, new TextMessage("foodtrucks:message_commissary_order_player", new Dictionary<string, string> { { "items", items } }, read: true));

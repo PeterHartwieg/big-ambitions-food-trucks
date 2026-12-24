@@ -62,4 +62,17 @@ public class StockLevelsTests
         Assert.Equal(new[] { Coffee, "ba:itemname_cupoftea" },
             StockLevels.Stocked(Tables, view, vehicle, i => !i.StartsWith("bakeryxx:")).Select(s => s.Item));
     }
+
+    [Fact]
+    public void AFoodLastSoldBeforeYesterdayNoLongerCountsAsStocked()
+    {
+        var view = Core.Selling.Storage.Of(Tables, "cart", new[] { L(Machine, 1) })!;
+        var vehicle = new FoodTrucks.Core.Saves.VehicleState();
+        FoodTrucks.Core.Saves.SoldCounts.Record(vehicle, 5, "ba:itemname_cupoftea", 3);
+        FoodTrucks.Core.Saves.SoldCounts.Record(vehicle, 6, Coffee, 3);
+        Assert.Equal(new[] { Coffee, "ba:itemname_cupoftea" }, StockLevels.Stocked(Tables, view, vehicle).Select(s => s.Item));
+
+        FoodTrucks.Core.Saves.SoldCounts.Record(vehicle, 7, Coffee, 3);
+        Assert.Equal(new[] { Coffee }, StockLevels.Stocked(Tables, view, vehicle).Select(s => s.Item));
+    }
 }

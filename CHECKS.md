@@ -234,6 +234,21 @@ Phone orders pay on delivery at 08:00, with one delivery fee per commissary and 
 | MS4 | Sell a truck with unpaid takings before midnight; separately leave one with the private driver | Sold truck's sales paid once on the next sales tick, books kept on the sold day. The stored truck waits for midnight | Pending |
 | MS5 | Run the uninstall with unpaid cart and truck sales; load without the mod | Every unpaid sale paid once on top of vehicle and stock refunds. A failed payment stops cleanup with a retry notice and keeps the data | Pending |
 
+## Commissary supply forecast
+
+What runs out at a commissary, on the phone call and as a to-do ([design](docs/design.md#commissary)). Core tests and the production-method harness pass; the Unity build and every row are pending in game. Read the numbers from bridge `state.commissary.supply`.
+
+| Check | Do | Look for | Evidence |
+| --- | --- | --- | --- |
+| SF1 | Crewed truck on a daily route, a rented space, one finished selling day, little commissary stock; call and pick Order stock | "Going by the last week's sales, you'll run out here", one line per food, soonest first, matching the bridge figures; Suggest an order and Choose myself both readable | Pending |
+| SF2 | Suggest an order, Confirm order, Just tomorrow; call again | Read-back lists the bridge's `suggested` boxes at the form's prices; order booked once; the second call counts it as on the way | Pending |
+| SF3 | Choose myself; separately Suggest an order, then Change | The native order form opens as before and orders normally | Pending |
+| SF4 | Call with no sales yet, and with a week of stock | Straight to the order form, no extra step | Pending |
+| SF5 | Let a crewed truck's food run out by tomorrow; click the to-do, then its pin; place the order | To-do "Its commissary runs out of ... by tomorrow: order more"; the click opens that commissary's contact, the pin sets it as destination; the to-do clears within a game minute of ordering | Pending |
+| SF6 | Same shortage with a logistics target for that food; then with the crew removed | No to-do in either case; `by_logistics` true in the first | Pending |
+| SF7 | Use up a food's weekly boxes, call again | The limit text and only Choose myself | Pending |
+| SF8 | Load a save from 0.10.13, sell for a day, save, reload; watch a food taken off the menu two days ago | Loads without error; forecast starts from yesterday's sales; no lasting "Out of ..." to-do for the dropped food | Pending |
+
 ## Commissary visual and logistics
 
 Bay paint, sign and props on the door's side of the street, and warehouse logistics plans delivering to a commissary. Scenarios: `tests/game/scenarios/bay-shots.json` (BV1 to BV4, B2 to B5) and `logistics-commissary.json` (W0, W3, W6; the fixture sets up what W2 does by hand). Visual art rules: [art/README.md](art/README.md).

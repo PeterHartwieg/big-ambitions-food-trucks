@@ -64,10 +64,13 @@ namespace FoodTrucks.Core.Selling
         {
             var sold = new HashSet<string>(StringComparer.Ordinal);
             if (vehicle?.Sold != null)
+            {
+                var latest = vehicle.Sold.Where(d => d != null).Select(d => d.Day).DefaultIfEmpty(0).Max();
                 foreach (var day in vehicle.Sold)
-                    if (day?.Units != null)
+                    if (day?.Units != null && day.Day > latest - SoldCounts.RecentDays)
                         foreach (var pair in day.Units)
                             if (pair.Value > 0) sold.Add(pair.Key);
+            }
             return Of(tables, view).Where(f => (exists == null || exists(f.Item)) && (f.Units > 0 || sold.Contains(f.Item))).ToList();
         }
     }

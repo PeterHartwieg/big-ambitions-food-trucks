@@ -94,6 +94,20 @@ namespace FoodTrucks
         internal static Address DestinationFor(CommissarySite site) => AddressOf(site);
         internal static string? SiteIdOf(Address? address) => IdOf(address);
 
+        internal static HashSet<string> TargetsAt(string siteId)
+        {
+            var items = new HashSet<string>(StringComparer.Ordinal);
+            if (!ready) return items;
+            foreach (var plan in SaveGameManager.Current?.logisticsManagerPlans ?? new List<LogisticsManagerPlan>())
+            {
+                if (plan?.destinations == null || plan.targetAddress.IsUndefined()) continue;
+                foreach (var destination in plan.destinations.Where(d => d != null && IdOf(d.deliveryTargetAddress) == siteId))
+                    items.UnionWith((destination.stockTargets ?? new List<ItemAmountTarget>())
+                        .Where(t => t != null && t.targetAmount > 0 && !string.IsNullOrEmpty(t.itemName)).Select(t => t.itemName));
+            }
+            return items;
+        }
+
         private static string SourceName(LogisticsManagerPlan plan)
         {
             if (plan.targetAddress.IsUndefined()) return "no warehouse";

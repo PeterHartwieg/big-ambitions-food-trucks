@@ -19,7 +19,8 @@ namespace FoodTrucks.Core.Fleet
         HealthGradeC = 7,
         LicenceRunningOut = 8,
         LicenceExpired = 9,
-        NoEquipment = 10
+        NoEquipment = 10,
+        SupplyRunningOut = 11
     }
 
     public readonly struct VehicleWarning : IEquatable<VehicleWarning>

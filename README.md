@@ -80,6 +80,8 @@ A supplied local package installs as a complete `FoodTrucks` folder in `ModsLoca
 
 Developer actions and the test bridge require `-foodtrucks-test`; normal players do not need it. Safe uninstall remains available without that option. The development key and command reference is [docs/test-bridge.md](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/docs/test-bridge.md).
 
+**Not released yet:** a commissary supply forecast. When you call to order, the commissary says which foods run out in the next 7 days at last week's sales and can suggest an order. Crews on a route also get a phone to-do the day before a food runs out. Automated checks pass; the Unity build and in-game checks are pending ([details](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/CHECKS.md#commissary-supply-forecast)).
+
 **Not released yet:** a versioned vendor API lets another mod bring its own customers to crew-run carts and trucks; Street Food keeps selling, booking and paying. It is inert without such a mod: saves and customers stay as before. Core checks pass; the Unity build and in-game checks are pending ([contract and status](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/docs/vendor-api.md)).
 
 MIT, see `LICENSE.txt`. The truck uses the SDK example's physics setup and dirt textures. Harmony's notice is included in `Dependencies/Harmony-LICENSE.txt`.
@@ -98,4 +100,5 @@ Checked means seen in game on the named rig and date. Pending means not yet run 
 | Event and catering addresses (0.10.8) | Partly checked | Focused Windows passes on 25 October 2026; some legacy cases pending ([details](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/CHECKS.md#event-and-catering-addresses)) |
 | Truck logos and drinks fridge (0.10.6, 0.10.7) | Checked on Mac | Editing, reload, removal and fridge stock; rendered shop and wider lifecycle checks pending ([details](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/CHECKS.md#truck-logos-and-cooler)) |
 | Cart sale and unlimited rosters (0.10.4, 0.10.5) | Checked | Mac stocked sale, cancel, payroll and reload; Windows empty-cart sale, cancel and reload, 23 October 2026 ([details](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/CHECKS.md#cart-sale-and-rosters)) |
+| Commissary supply forecast | Pending | In source, not in a released package; Unity build and in-game checks pending ([details](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/CHECKS.md#commissary-supply-forecast)) |
 | Vendor API v1 | Pending | In source, not in a released package; in-game checks pending ([details](https://github.com/PeterHartwieg/big-ambitions-food-trucks/blob/main/CHECKS.md#vendor-api-v1)) |

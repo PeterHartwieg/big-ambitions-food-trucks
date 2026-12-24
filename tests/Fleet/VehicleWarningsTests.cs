@@ -202,5 +202,6 @@ public class VehicleWarningsTests
     {
         Assert.Equal(1, (int)VehicleWarningKind.LowStock);
         Assert.Equal(9, (int)VehicleWarningKind.LicenceExpired);
+        Assert.Equal(11, (int)VehicleWarningKind.SupplyRunningOut);
     }
 }
