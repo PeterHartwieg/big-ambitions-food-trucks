@@ -68,6 +68,7 @@ namespace FoodTrucks.Core.Commissary
     {
         public const int DaysAhead = 7;
         private const double ShortUnits = 0.5;
+        private const int MinutesPerDay = 1440;
 
         private SupplyForecast(string commissaryId, int today, IReadOnlyList<SupplyFood> foods, IReadOnlyList<(string ItemName, int Boxes)> suggested)
         {
@@ -90,7 +91,7 @@ namespace FoodTrucks.Core.Commissary
                 .SelectMany(f => f.CrewVehicles.Select(id => new VehicleWarning(VehicleWarningKind.SupplyRunningOut, id, f.ItemName))).ToList();
 
         public static SupplyForecast For(CommissaryState state, CommissaryRules rules, string commissaryId, IEnumerable<SupplyVehicle> vehicles,
-            int today, Func<string, int?> boxSize, IReadOnlyCollection<string>? byLogistics = null, bool unlimited = false)
+            int today, int minute, Func<string, int?> boxSize, IReadOnlyCollection<string>? byLogistics = null, bool unlimited = false)
         {
             if (state == null) throw new ArgumentNullException(nameof(state));
             if (rules == null) throw new ArgumentNullException(nameof(rules));
@@ -98,16 +99,19 @@ namespace FoodTrucks.Core.Commissary
             if (vehicles == null) throw new ArgumentNullException(nameof(vehicles));
             if (boxSize == null) throw new ArgumentNullException(nameof(boxSize));
             if (today < 1) throw new ArgumentOutOfRangeException(nameof(today));
+            if (minute < 0 || minute >= MinutesPerDay) throw new ArgumentOutOfRangeException(nameof(minute));
 
             var here = new HashSet<string>(state.Spaces.Where(s => s.CommissaryId == commissaryId).Select(s => s.VehicleId), StringComparer.Ordinal);
             var fleet = vehicles.Where(v => here.Contains(v.State.VehicleId)).OrderBy(v => v.State.VehicleId, StringComparer.Ordinal).ToList();
             var plans = new List<FoodPlan>();
             foreach (var item in fleet.SelectMany(v => v.Foods).Distinct(StringComparer.Ordinal).OrderBy(i => i, StringComparer.Ordinal))
             {
-                var uses = fleet.Where(v => v.Foods.Contains(item)).Select(v => new Use(v, item, today)).ToList();
+                var held = CommissaryLogistics.Held(state, commissaryId, item);
+                var arrivals = Arrivals(state, rules, commissaryId, item, today, boxSize(item), unlimited);
+                var supplied = held > 0 || arrivals.Any(n => n > 0);
+                var uses = fleet.Where(v => v.Foods.Contains(item)).Select(v => new Use(v, item, today, minute, supplied)).ToList();
                 if (uses.All(u => u.Need.Sum() <= 0)) continue;
-                plans.Add(new FoodPlan(item, uses, CommissaryLogistics.Held(state, commissaryId, item),
-                    Arrivals(state, rules, commissaryId, item, today, boxSize(item), unlimited), byLogistics?.Contains(item) == true));
+                plans.Add(new FoodPlan(item, uses, held, arrivals, byLogistics?.Contains(item) == true));
             }
 
             var suggested = Suggest(state, rules, plans, today, boxSize, unlimited);
@@ -178,26 +182,53 @@ namespace FoodTrucks.Core.Commissary
 
         private sealed class Use
         {
-            public Use(SupplyVehicle vehicle, string item, int today)
+            public Use(SupplyVehicle vehicle, string item, int today, int minute, bool supplied)
             {
                 VehicleId = vehicle.State.VehicleId;
                 CrewRoute = vehicle.CrewRoute;
                 OnBoard = vehicle.OnBoard.TryGetValue(item, out var units) ? units : 0;
                 Need = new double[DaysAhead + 1];
 
-                var sold = (vehicle.State.Sold ?? new List<SoldDay>()).Where(d => d?.Units != null).ToList();
-                var past = sold.Where(d => d.Day >= today - DaysAhead && d.Day < today && d.Units.Values.Any(n => n > 0)).ToList();
-                var withItem = past.Where(d => Units(d, item) > 0).ToList();
-                if (withItem.Count == 0) return;
-                var first = withItem.Min(d => d.Day);
-                var total = withItem.Sum(d => (double)Units(d, item));
                 var schedule = vehicle.State.Schedule;
                 var routed = WeekPlan.RunsAnyDay(schedule);
-                PerDay = total / (routed ? past.Count(d => d.Day >= first) : today - first);
+                var sold = (vehicle.State.Sold ?? new List<SoldDay>())
+                    .Where(d => d?.Units != null && d.Day >= today - DaysAhead && d.Day <= today && d.Units.Values.Any(n => n > 0)).ToList();
+                if (OnBoard == 0 && !supplied &&
+                    sold.OrderByDescending(d => d.Day).Take(SoldCounts.RecentDays).All(d => Units(d, item) == 0)) return;
+
+                int ShiftOf(int day) => routed && !Runs(schedule, day) && LateMinutes(schedule, day - 1) > 0 ? day - 1 : day;
+                int SoldOn(int day) => sold.Where(d => d.Day == day).Sum(d => Units(d, item));
+                var lastNightCounts = ShiftOf(today) < today && SoldOn(today - DaysAhead) == 0;
+                var past = sold.Where(d => d.Day < today || lastNightCounts).ToList();
+                var withItem = past.Where(d => Units(d, item) > 0).ToList();
+                if (withItem.Count == 0) return;
+                var first = withItem.Min(d => ShiftOf(d.Day));
+                var total = withItem.Sum(d => (double)Units(d, item));
+                PerDay = total / (routed
+                    ? past.Select(d => ShiftOf(d.Day)).Where(d => d >= first).Select(d => d % 7).Distinct().Count()
+                    : today - first);
                 for (var i = 0; i <= DaysAhead; i++)
-                    if (!routed || WeekPlan.RunsOn(schedule, GameDays.Weekday(today + i))) Need[i] = PerDay;
-                Need[0] = Math.Max(0, Need[0] - sold.Where(d => d.Day == today).Sum(d => (double)Units(d, item)));
+                    if (!routed || Runs(schedule, today + i)) Need[i] = PerDay;
+
+                var soldToday = (double)SoldOn(today);
+                var late = routed && sold.Any(d => d.Day == today - 1) ? LateMinutes(schedule, today - 1) : 0;
+                var lastNight = late == 0 ? 0 : PerDay * late / OpenMinutes(schedule, today - 1);
+                Need[0] = late > 0 && minute < LateEnd(schedule, today - 1)
+                    ? Need[0] + Math.Max(0, lastNight - soldToday)
+                    : Math.Max(0, Need[0] - Math.Max(0, soldToday - lastNight));
             }
+
+            private static bool Runs(HireSchedule? schedule, int day) => day >= 1 && WeekPlan.RunsOn(schedule, GameDays.Weekday(day));
+
+            private static IEnumerable<ScheduleStop> Stops(HireSchedule? schedule, int day) =>
+                Runs(schedule, day) ? WeekPlan.StopsOf(schedule, GameDays.Weekday(day)).Select(i => schedule!.Stops[i]) : Enumerable.Empty<ScheduleStop>();
+
+            private static int LateMinutes(HireSchedule? schedule, int day) =>
+                Stops(schedule, day).Sum(s => Math.Max(0, s.CloseAt - Math.Max(s.OpenAt, MinutesPerDay)));
+
+            private static int OpenMinutes(HireSchedule? schedule, int day) => Stops(schedule, day).Sum(s => Math.Max(0, s.CloseAt - s.OpenAt));
+
+            private static int LateEnd(HireSchedule? schedule, int day) => Stops(schedule, day).Max(s => s.CloseAt) - MinutesPerDay;
 
             public string VehicleId { get; }
             public bool CrewRoute { get; }

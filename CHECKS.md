@@ -247,7 +247,8 @@ What runs out at a commissary, on the phone call and as a to-do ([design](docs/d
 | SF5 | Let a crewed truck's food run out by tomorrow; click the to-do, then its pin; place the order | To-do "Its commissary runs out of ... by tomorrow: order more"; the click opens that commissary's contact, the pin sets it as destination; the to-do clears within a game minute of ordering | Pending |
 | SF6 | Same shortage with a logistics target for that food; then with the crew removed | No to-do in either case; `by_logistics` true in the first | Pending |
 | SF7 | Use up a food's weekly boxes, call again | The limit text and only Choose myself | Pending |
-| SF8 | Load a save from 0.10.13, sell for a day, save, reload; watch a food taken off the menu two days ago | Loads without error; forecast starts from yesterday's sales; no lasting "Out of ..." to-do for the dropped food | Pending |
+| SF8 | Load a save from 0.10.13, sell for a day, save, reload; watch a food taken off the menu two days ago | Loads without error; forecast starts from yesterday's sales; no lasting "Out of ..." or "Its commissary runs out of ..." to-do for the dropped food | Pending |
+| SF9 | Friday-only route from 18:00 to 03:00, sold through one shift; check on Thursday with half a shift's stock | `per_day` is the whole shift's sales; the to-do shows on Thursday | Pending |
 
 ## Commissary visual and logistics
 

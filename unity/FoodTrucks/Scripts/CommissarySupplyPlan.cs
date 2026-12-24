@@ -32,7 +32,8 @@ namespace FoodTrucks
                 vehicles.Add(SupplyVehicle.Of(tables, saved, FoodTrucksMod.KindOf(vehicle.vehicleTypeName), CargoLimit.Lines(vehicle),
                     saved.Crew.Count(id => HireCrew.Find(id) != null)));
             }
-            return SupplyForecast.For(state.Commissary, rules, siteId, vehicles, (int)(HireCrew.Now() / 1440) + 1,
+            var now = HireCrew.Now();
+            return SupplyForecast.For(state.Commissary, rules, siteId, vehicles, (int)(now / 1440) + 1, (int)(now % 1440),
                 item => Commissary.Offer(item, machine: false)?.Box, LogisticsCommissary.TargetsAt(siteId), Commissary.LimitsLifted);
         }
 

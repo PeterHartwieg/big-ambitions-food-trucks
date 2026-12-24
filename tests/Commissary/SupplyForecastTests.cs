@@ -19,6 +19,7 @@ public class SupplyForecastTests
     private const string Fries = "ba:itemname_fries";
     private const int Today = 15;
     private const int Box = 20;
+    private const int Noon = 720;
 
     private static readonly CommissaryRules Rules = new(foodBoxesPerWeek: 20);
 
@@ -57,7 +58,7 @@ public class SupplyForecastTests
     private static SupplyForecast For(CommissaryState state, params SupplyVehicle[] vehicles) => For(state, null, vehicles);
 
     private static SupplyForecast For(CommissaryState state, string[]? logistics, params SupplyVehicle[] vehicles) =>
-        SupplyForecast.For(state, Rules, Site, vehicles, Today, _ => Box, logistics);
+        SupplyForecast.For(state, Rules, Site, vehicles, Today, Noon, _ => Box, logistics);
 
     [Fact]
     public void StockOnBoardAndAtTheCommissaryLastsTheDaysItCovers()
@@ -235,7 +236,7 @@ public class SupplyForecastTests
         var truck = Vehicle("a", EveryDay, 0, Week(40));
         Assert.Equal(expected, For(state, truck).Suggested.Sum(s => s.Boxes));
         Assert.Single(For(state, truck).RunningOut);
-        Assert.Equal(10, SupplyForecast.For(state, Rules, Site, new[] { truck }, Today, _ => Box, unlimited: true).Suggested.Sum(s => s.Boxes));
+        Assert.Equal(10, SupplyForecast.For(state, Rules, Site, new[] { truck }, Today, Noon, _ => Box, unlimited: true).Suggested.Sum(s => s.Boxes));
     }
 
     [Fact]
@@ -248,9 +249,98 @@ public class SupplyForecastTests
         Assert.Empty(planned.Warnings());
         Assert.Empty(planned.Suggested);
 
-        var unsold = SupplyForecast.For(State("a"), Rules, Site, new[] { truck }, Today, _ => null);
+        var unsold = SupplyForecast.For(State("a"), Rules, Site, new[] { truck }, Today, Noon, _ => null);
         Assert.Single(unsold.RunningOut);
         Assert.Empty(unsold.Suggested);
+    }
+
+    private static HireSchedule Late(params DayOfWeek[] days)
+    {
+        var route = Route(days);
+        foreach (var stop in route.Stops) (stop.OpenAt, stop.CloseAt) = (1080, 1620);
+        return route;
+    }
+
+    private static SupplyFood LateFood(int today, int minute, int stock, HireSchedule route, params (int Day, int Units)[] sold)
+    {
+        var state = State("a");
+        if (stock > 0) Stock(state, HotDog, stock);
+        return Assert.Single(SupplyForecast.For(state, Rules, Site, new[] { Vehicle("a", route, 0, sold) }, today, minute, _ => Box).Foods);
+    }
+
+    [Fact]
+    public void ALateShiftCountsOnceAndNeedsItsStockOnTheDayItStarts()
+    {
+        const int friday = 19;
+        Assert.Equal(DayOfWeek.Friday, GameDays.Weekday(friday));
+        var state = State("a");
+        Stock(state, HotDog, 60);
+        var truck = Vehicle("a", Late(DayOfWeek.Friday), 0, (friday - 7, 60), (friday - 6, 60));
+
+        var forecast = SupplyForecast.For(state, Rules, Site, new[] { truck }, friday - 1, Noon, _ => Box);
+
+        var food = Assert.Single(forecast.Foods);
+        Assert.Equal((120.0, (int?)friday), (food.PerDay, food.RunsOutDay));
+        Assert.Single(forecast.Warnings());
+        Assert.Equal((HotDog, 3), Assert.Single(forecast.Suggested));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public void NeighbouringLateShiftsKeepTheirFigureOnEveryDayOfTheWeek(int offset)
+    {
+        const int friday = 19;
+        var today = friday + offset;
+        var sold = new[] { (friday - 7, 60), (friday - 6, 120), (friday - 5, 60), (friday, 60), (friday + 1, 120), (friday + 2, 60) }
+            .Where(s => s.Item1 >= today - 7 && s.Item1 < today).ToArray();
+        Assert.Equal(120, LateFood(today, Noon, 0, Late(DayOfWeek.Friday, DayOfWeek.Saturday), sold).PerDay);
+    }
+
+    [Fact]
+    public void TheFirstLateShiftIncludesItsSalesAfterMidnight()
+    {
+        Assert.Equal(120, LateFood(20, Noon, 0, Late(DayOfWeek.Friday), (19, 60), (20, 60)).PerDay);
+    }
+
+    [Fact]
+    public void LastNightsSalesDoNotUseUpTonightsNeed()
+    {
+        var route = Late(DayOfWeek.Friday, DayOfWeek.Saturday);
+        var past = new[] { (13, 120), (14, 60), (19, 60) };
+        Assert.Equal(26, LateFood(20, Noon, 120, route, past.Append((20, 40)).ToArray()).RunsOutDay);
+        Assert.Equal(20, LateFood(20, Noon, 119, route, past.Append((20, 40)).ToArray()).RunsOutDay);
+        Assert.Equal(20, LateFood(20, 60, 120, route, past.Append((20, 10)).ToArray()).RunsOutDay);
+    }
+
+    [Fact]
+    public void ADroppedFoodDisappearsAfterTwoSellingDays()
+    {
+        var route = EveryDay;
+        SupplyForecast After(int days, CommissaryState state, int onBoard = 0)
+        {
+            var sold = Enumerable.Range(Today - 7, 7).Select(d => (d, d < Today - days ? HotDog : Fries, 40)).ToArray();
+            return For(state, Vehicle("a", route, new Dictionary<string, int> { [HotDog] = onBoard, [Fries] = 1000 }, sold));
+        }
+
+        Assert.Single(After(1, State("a")).Warnings());
+        var dropped = After(2, State("a"));
+        Assert.Equal(Fries, Assert.Single(dropped.Foods).ItemName);
+        Assert.Empty(dropped.Warnings());
+        Assert.Empty(dropped.Suggested);
+
+        Assert.Contains(After(2, State("a"), onBoard: 1).Foods, f => f.ItemName == HotDog);
+        var stocked = State("a");
+        Stock(stocked, HotDog, 5);
+        Assert.Contains(After(2, stocked).Foods, f => f.ItemName == HotDog);
+        var ordered = State("a");
+        ordered.StandingOrders.Add(Daily(1, Site, 1));
+        Assert.Contains(After(2, ordered).Foods, f => f.ItemName == HotDog);
     }
 
     [Fact]
