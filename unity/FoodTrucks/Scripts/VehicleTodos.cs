@@ -171,6 +171,7 @@ namespace FoodTrucks
                     wanted.AddRange(VehicleWarnings.For(tables, rules, state, saved, CargoLimit.Lines(vehicle), crew, ItemExists, HireRoutes.GameSpeed(),
                         HireRoutes.HomePoint(home), home?.BayStops));
                 }
+                wanted.AddRange(CommissarySupplyPlan.Warnings(state));
                 wanted.AddRange(VehicleWarnings.Fleet(rules, state.Licence, game.Day));
             }
 
@@ -291,6 +292,7 @@ namespace FoodTrucks
             [VehicleWarningKind.LicenceRunningOut] = "foodtrucks:todo_licence_running_out",
             [VehicleWarningKind.LicenceExpired] = "foodtrucks:todo_licence_expired",
             [VehicleWarningKind.NoEquipment] = "foodtrucks:todo_no_equipment",
+            [VehicleWarningKind.SupplyRunningOut] = "foodtrucks:todo_supply_running_out",
         };
 
         public static bool DescriptionPrefix(TodoTask task, bool showBusinessName, ref LanguageChangeEventDataHolder __result)
@@ -348,7 +350,8 @@ namespace FoodTrucks
                     menu.ShowApp(AppName.Contacts);
                     menu.contactsApp.OpenAppWithContact(CityLicensing.City());
                 }
-                else BizManVehiclePage.OpenFor(task.itemInstanceId);
+                else if (KindOf(task) != VehicleWarningKind.SupplyRunningOut || !CommissarySupplyPlan.OpenContact(task.itemInstanceId))
+                    BizManVehiclePage.OpenFor(task.itemInstanceId);
                 Log.Info($"To-do clicked: {Describe(WarningOf(task))}.");
             }
             catch (Exception ex) { Log.Error("To-do click: " + ex); }
@@ -382,6 +385,11 @@ namespace FoodTrucks
                 var address = CityLicensing.City()?.Address;
                 if (address == null) return;
                 GoToAddress(address);
+                return;
+            }
+            if (KindOf(task) == VehicleWarningKind.SupplyRunningOut && CommissarySupplyPlan.SiteOf(task.itemInstanceId) is { } siteId)
+            {
+                CommissaryLocation.SetDestination(siteId);
                 return;
             }
             var vehicle = game.VehicleInstances.FirstOrDefault(v => v.id == task.itemInstanceId);

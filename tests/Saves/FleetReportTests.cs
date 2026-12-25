@@ -20,14 +20,12 @@ public class SoldCountsTests
     }
 
     [Fact]
-    public void OnlyTodayAndYesterdayAreKept()
+    public void TodayAndTheSevenDaysBeforeAreKept()
     {
         var cart = new VehicleState { VehicleId = "cart" };
-        SoldCounts.Record(cart, 1, "ba:itemname_hotdog", 1);
-        SoldCounts.Record(cart, 2, "ba:itemname_hotdog", 2);
-        SoldCounts.Record(cart, 3, "ba:itemname_hotdog", 3);
+        for (var day = 1; day <= 9; day++) SoldCounts.Record(cart, day, "ba:itemname_hotdog", day);
 
-        Assert.Equal(new[] { 2, 3 }, cart.Sold.Select(d => d.Day).OrderBy(d => d));
+        Assert.Equal(Enumerable.Range(2, 8), cart.Sold.Select(d => d.Day).OrderBy(d => d));
         Assert.Empty(SoldCounts.On(cart, 1));
     }
 

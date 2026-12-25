@@ -6,7 +6,8 @@ namespace FoodTrucks.Core.Saves
 {
     public static class SoldCounts
     {
-        public const int KeepDays = 2;
+        public const int KeepDays = 8;
+        public const int RecentDays = 2;
 
         public static void Record(VehicleState vehicle, int day, string item, int units)
         {

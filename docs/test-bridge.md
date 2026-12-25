@@ -302,7 +302,7 @@ Named poses never start inside geometry: a sphere sweep from the subject pulls t
                   "route": { "stops": 2, "next": "...", "problem": null, "week": [], "shifts": [] },
                   "parking": { "state": "Legal", "neighbourhood": "...", "hourly_price": 5.0, "unpaid": 0.0 }, "todos": [] } ],
   "other_vehicles": [ { "id": "...", "type": "...", "x": 0, "z": 0 } ],
-  "commissary": { "bays": [], "spaces": [], "orders": [], "stock": [], "unpaid": { "rent": 0, "fines": 0 } },
+  "commissary": { "bays": [], "spaces": [], "orders": [], "stock": [], "supply": [], "unpaid": { "rent": 0, "fines": 0 } },
   "ledger_today": { "street_food": 0.0, "sales_waiting": 0.0, "crew_waiting": 0.0 },
   "notices_recent": [], "transactions_today": [], "employees": [], "game_camera": null, "view_blocked": []
 }
@@ -315,8 +315,9 @@ Fields the game side cannot fill are `null`, never missing. Readings worth knowi
 - A truck the player drives reads `legal` from the vehicle panel; another truck from the game's wheel parking test; a cart from the mod's pavement rule. `legal_reason` says which.
 - `serving` is `player`, `crew` or `nobody` (always `nobody` when closed). `queue` is null while closed.
 - `route.week` lists each weekday's `closed` mark, `stops`, `route_day` (minutes from that day's midnight, past 1440 for late routes) and `gaps` with nobody on shift. `route.shifts` gives each crew member's weekly hours, wanted hours and shifts with `station`. `route.problem` is Core's route problem in snake case.
-- `todos` are the phone to-dos as the last game minute's reconcile left them (`low_stock`, `empty_stock`, `missing_crew`, `route_problem`, `no_permit`, `no_commissary_space`, `health_grade_c`); a change made while paused shows after the clock moves.
+- `todos` are the phone to-dos as the last game minute's reconcile left them (`low_stock`, `empty_stock`, `missing_crew`, `route_problem`, `no_permit`, `no_commissary_space`, `health_grade_c`, `supply_running_out`); a change made while paused shows after the clock moves.
 - `commissary.bays[].status` is `resolved`, `failed` or `pending`; wait for `resolved` before bay shots. `orders[].total` is 0 until delivery sets the fee.
+- `commissary.supply` has one entry per commissary with a rented space: `site`, `foods` (`item`, `per_day`, `in_stock`, `on_board`, `on_the_way`, `runs_out_day` (from today), `next_short_day` (from tomorrow), both or either null, `by_logistics`) and the phone call's `suggested` boxes. Foods without sales in the last 7 days are left out. The mock always returns an empty list.
 - `transactions_today` holds today's and yesterday's game transactions, oldest first, with `balance` to tell equal ones apart.
 - `ledger_today.sales_waiting` is all player and crew takings not yet paid in; `crew_waiting` is a compatibility alias. Both pay at midnight, once per vehicle and day.
 - `employees` are hires the crew dropdown offers, best customer service first.

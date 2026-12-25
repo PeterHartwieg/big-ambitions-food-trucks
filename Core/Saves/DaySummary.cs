@@ -57,7 +57,7 @@ namespace FoodTrucks.Core.Saves
             report.FeesPaidAt = (state.Commissary?.FeesPaid ?? new List<Commissary.CommissaryFeePaid>())
                 .Where(f => f != null && f.Day == day).Select(f => f.CommissaryId).Distinct().OrderBy(s => s, StringComparer.Ordinal).ToList();
 
-            var detailed = day <= today && day >= today - (SoldCounts.KeepDays - 1);
+            var detailed = day <= today && day >= today - (SoldCounts.RecentDays - 1);
             var ids = new List<string>();
             foreach (var v in state.Vehicles ?? new List<VehicleState>())
                 if (v != null && !ids.Contains(v.VehicleId)) ids.Add(v.VehicleId);

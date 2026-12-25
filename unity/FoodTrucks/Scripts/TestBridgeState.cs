@@ -403,12 +403,40 @@ namespace FoodTrucks
                     ["key"] = g.Key,
                     ["amount"] = g.Sum(l => l.Units),
                 }))),
+                ["supply"] = Supply(state),
                 ["unpaid"] = new JObject
                 {
                     ["rent"] = c.Charges.Sum(x => x.Cents) / 100.0,
                     ["fines"] = c.Fines.Sum(x => x.Cents) / 100.0,
                 },
             };
+        }
+
+        private static JArray Supply(SaveState state)
+        {
+            var list = new JArray();
+            foreach (var site in state.Commissary.Spaces.Select(s => s.CommissaryId).Distinct())
+            {
+                var forecast = CommissarySupplyPlan.For(state, site);
+                if (forecast == null) continue;
+                list.Add(new JObject
+                {
+                    ["site"] = site,
+                    ["foods"] = new JArray(forecast.Foods.Select(f => new JObject
+                    {
+                        ["item"] = f.ItemName,
+                        ["per_day"] = Math.Round(f.PerDay, 1),
+                        ["in_stock"] = f.InStock,
+                        ["on_board"] = f.OnBoard,
+                        ["on_the_way"] = f.OnTheWay,
+                        ["runs_out_day"] = f.RunsOutDay,
+                        ["next_short_day"] = f.NextShortDay,
+                        ["by_logistics"] = f.ByLogistics,
+                    })),
+                    ["suggested"] = new JArray(forecast.Suggested.Select(s => new JObject { ["item"] = s.ItemName, ["boxes"] = s.Boxes })),
+                });
+            }
+            return list;
         }
 
         private static string Clock(int minuteOfDay) => $"{minuteOfDay / 60 % 24:D2}:{minuteOfDay % 60:D2}";

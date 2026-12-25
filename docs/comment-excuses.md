@@ -24,7 +24,7 @@ Code comments are banned (see `AGENTS.md`). The comments listed here were kept b
 - `Core/Fleet/ServingTime.cs:13-14` workaround
 - `Core/Pitches/PitchBonus.cs:49-51` temporary
 - `Core/Pitches/PitchState.cs:26` temporary
-- `Core/Saves/FleetReport.cs:47-49` known-gap
+- `Core/Saves/FleetReport.cs:48-50` known-gap
 - `Core/Saves/SaveState.cs:121-122` known-gap
 - `Core/Selling/CartTuning.cs:7` temporary
 - `Core/Selling/SalesRate.cs:5-7` temporary
@@ -102,7 +102,7 @@ Code comments are banned (see `AGENTS.md`). The comments listed here were kept b
 - `unity/FoodTrucks/Scripts/HireRoutes.cs:42-44` imperfect-choice
 - `unity/FoodTrucks/Scripts/HireRoutes.cs:182-184` workaround
 - `unity/FoodTrucks/Scripts/HireRoutes.cs:557-558` workaround
-- `unity/FoodTrucks/Scripts/LogisticsCommissary.cs:183-185` workaround
+- `unity/FoodTrucks/Scripts/LogisticsCommissary.cs:197-199` workaround
 - `unity/FoodTrucks/Scripts/ModContacts.cs:10-16` workaround
 - `unity/FoodTrucks/Scripts/ModItems.cs:12-22` workaround
 - `unity/FoodTrucks/Scripts/Patches.cs:23-25` known-gap
@@ -127,7 +127,7 @@ Code comments are banned (see `AGENTS.md`). The comments listed here were kept b
 - `unity/FoodTrucks/Scripts/TestBridgeWorld.cs:896-899` imperfect-choice
 - `unity/FoodTrucks/Scripts/TruckWindow.cs:20-38` workaround
 - `unity/FoodTrucks/Scripts/Uninstall.cs:110-112` known-gap
-- `unity/FoodTrucks/Scripts/VehicleTodos.cs:416` known-gap
+- `unity/FoodTrucks/Scripts/VehicleTodos.cs:424` known-gap
 - `unity/FoodTrucks/Scripts/WindowCrew.cs:13-16` imperfect-choice
 - `unity/FoodTrucks/Scripts/World.cs:254-257` imperfect-choice
 - `unity/FoodTrucks/Scripts/World.cs:355-356` imperfect-choice
