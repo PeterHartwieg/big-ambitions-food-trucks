@@ -7,11 +7,12 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import tempfile
+import sys
 import unittest
-from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/tests'))
+from dotnet_harness import build_harness, run_harness
 SCRIPTS = ROOT / 'unity/FoodTrucks/Scripts'
 
 
@@ -55,23 +56,11 @@ static partial class BizManVehiclePage {{
 
 
 def run_harness(root=ROOT):
-    with tempfile.TemporaryDirectory(prefix='ft-commissary-address-') as directory:
-        folder = Path(directory)
-        (folder / 'Extracted.cs').write_text(extracted(), encoding='utf-8')
-        location = SCRIPTS / 'CommissaryLocation.cs'
-        include = f'<Compile Include="{escape(str(location))}" />' if location.is_file() else ''
-        (folder / 'Harness.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
-<OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable>
-<ImplicitUsings>enable</ImplicitUsings><NuGetAudit>false</NuGetAudit></PropertyGroup><ItemGroup>
-<PackageReference Include="Newtonsoft.Json" Version="13.0.2" />
-<ProjectReference Include="{escape(str(ROOT / 'Core/FoodTrucks.Core.csproj'))}" />
-<Compile Include="{escape(str(SCRIPTS / 'EventLocations.cs'))}" />
-{include}
-<Compile Include="{escape(str(ROOT / 'tools/tests/commissary_address/Scenarios.cs'))}" />
-</ItemGroup></Project>''', encoding='utf-8')
-        result = subprocess.run(['dotnet', 'run', '--project', str(folder / 'Harness.csproj'), '-v:q', '--', str(root)],
-                                capture_output=True, text=True)
-        return result
+    location = SCRIPTS / 'CommissaryLocation.cs'
+    sources = [SCRIPTS / 'EventLocations.cs', ROOT / 'tools/tests/commissary_address/Scenarios.cs']
+    if location.is_file():
+        sources.append(location)
+    return run_harness(build_harness({'Extracted.cs': extracted()}, sources, core=True, newtonsoft=True, encoding='utf-8'), str(root))
 
 
 NATIVE_TYPE = 'UI.Smartphone.Apps.Contacts.ContactsApp'

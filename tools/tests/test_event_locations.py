@@ -1,34 +1,24 @@
 """Run the production address adapter: street data IDs must never reach player text."""
 from pathlib import Path
-import subprocess
-import tempfile
+import sys
 import unittest
-from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/tests'))
+from dotnet_harness import build_harness, run_harness
 
 
 class EventLocationTests(unittest.TestCase):
     def test_native_address_formatter_and_gps(self):
-        with tempfile.TemporaryDirectory(prefix='ft-event-address-') as directory:
-            folder = Path(directory)
-            source = (ROOT / 'unity/FoodTrucks/Scripts/Catering.cs').read_text()
-            start = source.index('        internal static string PlaceName(')
-            end = source.index('\n        }', start) + len('\n        }')
-            radius = next(line for line in source.splitlines() if 'public const float PlaceMetres =' in line)
-            (folder / 'Catering.cs').write_text('namespace FoodTrucks { static class Catering {' + radius + source[start:end] + '} }')
-            (folder / 'Harness.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
-<OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable>
-<ImplicitUsings>enable</ImplicitUsings><NuGetAudit>false</NuGetAudit></PropertyGroup><ItemGroup>
-<PackageReference Include="Newtonsoft.Json" Version="13.0.2" />
-<ProjectReference Include="{escape(str(ROOT / 'Core/FoodTrucks.Core.csproj'))}" />
-<Compile Include="{escape(str(ROOT / 'unity/FoodTrucks/Scripts/EventLocations.cs'))}" />
-<Compile Include="{escape(str(ROOT / 'tools/tests/event_locations/Scenarios.cs'))}" />
-</ItemGroup></Project>''')
-            result = subprocess.run(['dotnet', 'run', '--project', str(folder / 'Harness.csproj'), '-v:q', '--', str(ROOT)],
-                                    capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn('PASS: native event addresses', result.stdout)
+        source = (ROOT / 'unity/FoodTrucks/Scripts/Catering.cs').read_text()
+        start = source.index('        internal static string PlaceName(')
+        end = source.index('\n        }', start) + len('\n        }')
+        radius = next(line for line in source.splitlines() if 'public const float PlaceMetres =' in line)
+        generated = 'namespace FoodTrucks { static class Catering {' + radius + source[start:end] + '} }'
+        sources = [ROOT / 'unity/FoodTrucks/Scripts/EventLocations.cs', ROOT / 'tools/tests/event_locations/Scenarios.cs']
+        result = run_harness(build_harness({'Generated.cs': generated}, sources, core=True, newtonsoft=True), str(ROOT))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('PASS: native event addresses', result.stdout)
 
     def test_all_city_surfaces_use_resolved_address_and_keep_directions(self):
         pitches = (ROOT / 'unity/FoodTrucks/Scripts/CityPitches.cs').read_text()
@@ -62,15 +52,13 @@ class EventLocationTests(unittest.TestCase):
         self.assertLess(daily.index(guard), daily.index('Offer();'))
 
     def test_catering_migration_does_not_restore_uninstalled_contact(self):
-        with tempfile.TemporaryDirectory(prefix='ft-bookings-migration-') as directory:
-            folder = Path(directory)
-            source = (ROOT / 'unity/FoodTrucks/Scripts/Catering.cs').read_text()
-            method = source[source.index('        internal static void RefreshSavedMessages('):source.index('        private void Step(')]
-            step = source[source.index('        private void Step('):source.index('        private static long BusyUntil(')]
-            settle = source[source.index('        private void SettleEnded('):source.index('        private static bool Ready(')]
-            describe = source[source.index('        internal static Dictionary<string, string> Describe('):source.index('        internal static string PlaceName(')]
-            daily = source[source.index('        private static void OnNewDay()'):source.index('        private static void Offer(')]
-            (folder / 'Catering.cs').write_text("""using System;
+        source = (ROOT / 'unity/FoodTrucks/Scripts/Catering.cs').read_text()
+        method = source[source.index('        internal static void RefreshSavedMessages('):source.index('        private void Step(')]
+        step = source[source.index('        private void Step('):source.index('        private static long BusyUntil(')]
+        settle = source[source.index('        private void SettleEnded('):source.index('        private static bool Ready(')]
+        describe = source[source.index('        internal static Dictionary<string, string> Describe('):source.index('        internal static string PlaceName(')]
+        daily = source[source.index('        private static void OnNewDay()'):source.index('        private static void Offer(')]
+        generated = """using System;
 using System.Linq;
 using System.Collections.Generic;
 using Entities;
@@ -111,27 +99,17 @@ void Settle(SaveState s,CateringRules r,DemandTables t,CateringGig g,VehicleInst
  if(FailHistoryAfterSettle) FoodTrucksSession.ThrowNextMark=true;
  if(SettlementFailure!=null) throw SettlementFailure;
 }
-} }""")
-            (folder / 'Harness.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
-<OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable>
-<ImplicitUsings>enable</ImplicitUsings><NuGetAudit>false</NuGetAudit></PropertyGroup><ItemGroup>
-<ProjectReference Include="{escape(str(ROOT / 'Core/FoodTrucks.Core.csproj'))}" />
-<PackageReference Include="Newtonsoft.Json" Version="13.0.2" />
-<Compile Include="{escape(str(ROOT / 'tools/tests/event_locations/MigrationScenarios.cs'))}" />
-<Compile Include="{escape(str(ROOT / 'unity/FoodTrucks/Scripts/EventLocations.cs'))}" />
-</ItemGroup></Project>''')
-            result = subprocess.run(['dotnet', 'run', '--project', str(folder / 'Harness.csproj'), '-v:q', '--', str(ROOT)],
-                                    capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn('PASS: bookings migration lifecycle', result.stdout)
+} }"""
+        sources = [ROOT / 'unity/FoodTrucks/Scripts/EventLocations.cs', ROOT / 'tools/tests/event_locations/MigrationScenarios.cs']
+        result = run_harness(build_harness({'Generated.cs': generated}, sources, core=True, newtonsoft=True), str(ROOT))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('PASS: bookings migration lifecycle', result.stdout)
 
     def test_city_day_cleanup_and_retry_when_addresses_load_late(self):
-        with tempfile.TemporaryDirectory(prefix='ft-city-day-') as directory:
-            folder = Path(directory)
-            source = (ROOT / 'unity/FoodTrucks/Scripts/CityPitches.cs').read_text()
-            pending = source[source.index('        private static SaveState? pendingAddresses;'):source.index('        public static void LogFound(')]
-            methods = source[source.index('        public static void NewDay('):source.index('        public static void EventHereForTesting(')]
-            (folder / 'CityPitches.cs').write_text('''using System;
+        source = (ROOT / 'unity/FoodTrucks/Scripts/CityPitches.cs').read_text()
+        pending = source[source.index('        private static SaveState? pendingAddresses;'):source.index('        public static void LogFound(')]
+        methods = source[source.index('        public static void NewDay('):source.index('        public static void EventHereForTesting(')]
+        generated = '''using System;
 using System.Linq;
 using System.Collections.Generic;
 using FoodTrucks.Core.Saves;
@@ -141,31 +119,17 @@ private static PitchTables? Tables => DemandData.Pitches;
 internal static string Text(string s) => s;
 internal static string Clock(int m) => m.ToString();
 internal static string Weekday(int d) => d.ToString();
-''' + pending + methods + '} }')
-            (folder / 'Harness.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
-<OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable>
-<ImplicitUsings>enable</ImplicitUsings><NuGetAudit>false</NuGetAudit></PropertyGroup><ItemGroup>
-<PackageReference Include="Newtonsoft.Json" Version="13.0.2" />
-<ProjectReference Include="{escape(str(ROOT / 'Core/FoodTrucks.Core.csproj'))}" />
-<Compile Include="{escape(str(ROOT / 'tools/tests/event_locations/CityDayScenarios.cs'))}" />
-</ItemGroup></Project>''')
-            result = subprocess.run(['dotnet', 'run', '--project', str(folder / 'Harness.csproj'), '-v:q', '--', str(ROOT)],
-                                    capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn('PASS: real city NewDay readiness', result.stdout)
+''' + pending + methods + '} }'
+        sources = [ROOT / 'tools/tests/event_locations/CityDayScenarios.cs']
+        result = run_harness(build_harness({'Generated.cs': generated}, sources, core=True, newtonsoft=True), str(ROOT))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('PASS: real city NewDay readiness', result.stdout)
 
     def test_building_lookup_cache_retries_and_resets(self):
-        with tempfile.TemporaryDirectory(prefix='ft-world-cache-') as directory:
-            folder = Path(directory)
-            source = (ROOT / 'unity/FoodTrucks/Scripts/World.cs').read_text()
-            methods = source[source.index('        private static List<(CityBuildingController Controller, Vector3[] Doors)>? buildings;'):source.index('        public static Vector3[]? EntrancesOf(')]
-            (folder / 'World.cs').write_text('using System; using System.Collections.Generic; using UnityEngine; namespace FoodTrucks { static partial class World {' + methods + '} }')
-            (folder / 'Harness.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
-<OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable>
-<ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup>
-<Compile Include="{escape(str(ROOT / 'tools/tests/event_locations/WorldCacheScenarios.cs'))}" />
-</ItemGroup></Project>''')
-            result = subprocess.run(['dotnet', 'run', '--project', str(folder / 'Harness.csproj'), '-v:q'],
-                                    capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn('PASS: controller cache', result.stdout)
+        source = (ROOT / 'unity/FoodTrucks/Scripts/World.cs').read_text()
+        methods = source[source.index('        private static List<(CityBuildingController Controller, Vector3[] Doors)>? buildings;'):source.index('        public static Vector3[]? EntrancesOf(')]
+        generated = 'using System; using System.Collections.Generic; using UnityEngine; namespace FoodTrucks { static partial class World {' + methods + '} }'
+        sources = [ROOT / 'tools/tests/event_locations/WorldCacheScenarios.cs']
+        result = run_harness(build_harness({'Generated.cs': generated}, sources))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('PASS: controller cache', result.stdout)

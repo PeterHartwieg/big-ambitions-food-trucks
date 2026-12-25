@@ -502,3 +502,5 @@ FT_TEST_TRANSPORT=inprocess python3 -m unittest discover -s tools/tests
 ```
 
 The second form runs the same HTTP handlers in memory where the sandbox forbids listening sockets; it does not exercise socket transport. Tests use a free loopback port and never connect to a game.
+
+Tests that compile C# get their harness from `tools/tests/dotnet_harness.py`, which builds each distinct harness once and keeps the output in the user cache folder for later runs and other worktrees. The key covers the sources, build options and SDK version, so an edit rebuilds only what it touches. Set `FT_TEST_HARNESS_CACHE` to an empty folder to rebuild everything.

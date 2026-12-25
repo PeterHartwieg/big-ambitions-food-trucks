@@ -3,10 +3,12 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-import tempfile
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/tests'))
+from dotnet_harness import build_harness, run_harness
 
 
 def method(filename, signature):
@@ -27,17 +29,8 @@ def expression(filename, signature):
 
 
 def run(harness, marker):
-    with tempfile.TemporaryDirectory(prefix='ft-crew-screen-') as directory:
-        folder = Path(directory)
-        (folder / 'Program.cs').write_text(harness)
-        (folder / 'Harness.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
-<OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable>
-<ImplicitUsings>enable</ImplicitUsings><NuGetAudit>false</NuGetAudit></PropertyGroup><ItemGroup>
-<ProjectReference Include="{ROOT / 'Core/FoodTrucks.Core.csproj'}" />
-<PackageReference Include="Newtonsoft.Json" Version="13.0.2" /></ItemGroup></Project>''')
-        result = subprocess.run(['dotnet', 'run', '--project', str(folder / 'Harness.csproj'), '-v:q'],
-                                capture_output=True, text=True)
-        return result.returncode == 0 and marker in result.stdout, result.stdout + result.stderr
+    result = run_harness(build_harness({'Program.cs': harness}, core=True, newtonsoft=True))
+    return result.returncode == 0 and marker in result.stdout, result.stdout + result.stderr
 
 
 def adapter():

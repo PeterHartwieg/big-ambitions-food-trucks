@@ -1,24 +1,18 @@
 """Execute the native bridge's notice cache across save-state replacements."""
 from pathlib import Path
-import subprocess
-import tempfile
+import sys
 import unittest
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/tests'))
+from dotnet_harness import build_harness, run_harness
 
 class NoticeSessionsTests(unittest.TestCase):
     def test_notices_are_bounded_and_never_cross_loaded_states(self):
         source=(ROOT/'unity/FoodTrucks/Scripts/TestBridgeHttp.cs').read_text()
         source=source[source.index('    internal static class TestBridgeEvents'):source.rfind('\n}')]
-        with tempfile.TemporaryDirectory(prefix='ft-notice-sessions-') as directory:
-            p=Path(directory)
-            (p/'Harness.csproj').write_text('''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
-<OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings>
-<Nullable>enable</Nullable><NuGetAudit>false</NuGetAudit></PropertyGroup><ItemGroup>
-<PackageReference Include="Newtonsoft.Json" Version="13.0.2" /></ItemGroup></Project>''')
-            (p/'Program.cs').write_text(STUB+source+TEST)
-            r=subprocess.run(['dotnet','run','--project',str(p/'Harness.csproj'),'-v:q'],capture_output=True,text=True,timeout=120)
-            self.assertEqual(r.returncode,0,r.stdout+r.stderr)
-            self.assertIn('PASS: notice save isolation',r.stdout)
+        r=run_harness(build_harness({'Program.cs':STUB+source+TEST},newtonsoft=True),timeout=120)
+        self.assertEqual(r.returncode,0,r.stdout+r.stderr)
+        self.assertIn('PASS: notice save isolation',r.stdout)
 STUB='''using Newtonsoft.Json.Linq;
 using UI.Notification;
 namespace UnityEngine {
