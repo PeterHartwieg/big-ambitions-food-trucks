@@ -1,0 +1,27 @@
+[Mod:FoodTrucks] Commissary call hells-kitchen: running out foodtrucks:itemname_choppedcheese day 7, foodtrucks:itemname_tacos day 7; suggested 1 foodtrucks:itemname_choppedcheese, 1 foodtrucks:itemname_tacos.
+[Mod:FoodTrucks] Commissary order at hells-kitchen: read back 2 boxes (1 foodtrucks:itemname_choppedcheese, 1 foodtrucks:itemname_tacos), $529.60 plus $250.00 delivery.
+[Mod:FoodTrucks] Commissary order 7: 1 boxes, 80 foodtrucks:itemname_choppedcheese at hells-kitchen for $255.20, paid on delivery; due day 4 at 08:00.
+[Mod:FoodTrucks] Commissary order 8: 1 boxes, 80 foodtrucks:itemname_tacos at hells-kitchen for $274.40, paid on delivery; due day 4 at 08:00.
+[Mod:FoodTrucks] To-do clicked: supply_running_out for truck JwM34apFbki1I4ayjaow6Q==, foodtrucks:itemname_tacos.
+[Mod:FoodTrucks] Commissary hells-kitchen: Set destination, ba:street_secondavenue#8.
+[Mod:FoodTrucks] Commissary call hells-kitchen: running out foodtrucks:itemname_choppedcheese day 5, foodtrucks:itemname_tacos day 5; suggested 3 foodtrucks:itemname_choppedcheese, 3 foodtrucks:itemname_tacos.
+[Mod:FoodTrucks] Commissary order at hells-kitchen: read back 6 boxes (3 foodtrucks:itemname_choppedcheese, 3 foodtrucks:itemname_tacos), $1,401.60 plus $250.00 delivery.
+[Mod:FoodTrucks] Commissary order at hells-kitchen: its item list is emptied (it was already closed) (read back).
+[Mod:FoodTrucks] Commissary order at hells-kitchen: read back 1 boxes (1 foodtrucks:itemname_tacos), $242.40 plus $250.00 delivery.
+[Mod:FoodTrucks] Commissary order 7: 1 boxes, 80 foodtrucks:itemname_tacos at hells-kitchen for $242.40, paid on delivery; due day 6 at 08:00.
+[Mod:FoodTrucks] Commissary call hells-kitchen: running out foodtrucks:itemname_choppedcheese day 5, foodtrucks:itemname_tacos day 5; suggested 3 foodtrucks:itemname_choppedcheese, 2 foodtrucks:itemname_tacos.
+[Mod:FoodTrucks] Commissary call hells-kitchen: running out foodtrucks:itemname_choppedcheese day 5, foodtrucks:itemname_tacos day 5; suggested 3 foodtrucks:itemname_choppedcheese, 2 foodtrucks:itemname_tacos.
+[Mod:FoodTrucks] Commissary order at hells-kitchen: read back 5 boxes (3 foodtrucks:itemname_choppedcheese, 2 foodtrucks:itemname_tacos), $1,159.20 plus $0.00 delivery (shared with an order already arriving then).
+[Mod:FoodTrucks] Commissary order 8: 3 boxes, 240 foodtrucks:itemname_choppedcheese at hells-kitchen for $674.40, paid on delivery; due day 6 at 08:00.
+[Mod:FoodTrucks] Commissary order 9: 2 boxes, 160 foodtrucks:itemname_tacos at hells-kitchen for $484.80, paid on delivery; due day 6 at 08:00.
+[Mod:FoodTrucks] Commissary call hells-kitchen: running out foodtrucks:itemname_choppedcheese day 5; suggested 3 foodtrucks:itemname_choppedcheese.
+[Mod:FoodTrucks] Commissary order at murray-hill: read back 9 boxes (9 foodtrucks:itemname_choppedcheese), $2,023.20 plus $250.00 delivery (test bridge).
+[Mod:FoodTrucks] Commissary order 7: 9 boxes, 720 foodtrucks:itemname_choppedcheese at murray-hill for $2,023.20, paid on delivery; due day 6 at 08:00.
+[Mod:FoodTrucks] Commissary call hells-kitchen: running out foodtrucks:itemname_choppedcheese day 5; suggested nothing.
+[Mod:FoodTrucks] Commissary order at hells-kitchen: read back 2 boxes (1 foodtrucks:itemname_griddle, 1 foodtrucks:itemname_tacos), $1,674.40 plus $250.00 delivery (test bridge).
+[Mod:FoodTrucks] Commissary order 1: 1 boxes, 1 foodtrucks:itemname_griddle at hells-kitchen for $1,400.00, paid on delivery; due day 2 at 08:00.
+[Mod:FoodTrucks] Commissary order 2: 1 boxes, 80 foodtrucks:itemname_tacos at hells-kitchen for $274.40, paid on delivery; due day 2 at 08:00.
+[Mod:FoodTrucks] Commissary order at hells-kitchen: read back 3 boxes (1 foodtrucks:itemname_storagecabinet, 2 foodtrucks:itemname_tacos), $1,180.40 plus $250.00 delivery (test bridge).
+[Mod:FoodTrucks] Commissary order 3: 1 boxes, 1 foodtrucks:itemname_storagecabinet at hells-kitchen for $630.00, paid on delivery; due day 7 at 08:00.
+[Mod:FoodTrucks] Commissary order 4: 2 boxes, 160 foodtrucks:itemname_tacos at hells-kitchen for $550.40, paid on delivery; due day 7 at 08:00.
+[Mod:FoodTrucks] Commissary call hells-kitchen: running out foodtrucks:itemname_tacos day 19; suggested 1 foodtrucks:itemname_tacos.
