@@ -55,7 +55,7 @@ static partial class BizManVehiclePage {{
 '''
 
 
-def run_harness(root=ROOT):
+def run_scenarios(root=ROOT):
     location = SCRIPTS / 'CommissaryLocation.cs'
     sources = [SCRIPTS / 'EventLocations.cs', ROOT / 'tools/tests/commissary_address/Scenarios.cs']
     if location.is_file():
@@ -91,7 +91,7 @@ def placeholders(text):
 
 class CommissaryAddressTests(unittest.TestCase):
     def test_header_bizman_and_messages_against_the_production_code(self):
-        result = run_harness()
+        result = run_scenarios()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('PASS: commissary address header, BizMan and messages', result.stdout)
 
