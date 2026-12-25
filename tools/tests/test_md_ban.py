@@ -92,6 +92,49 @@ class MarkdownBanTests(unittest.TestCase):
         self.commit()
         self.assertEqual(self.found(), ['notes.md'])
 
+    def test_release_changenote_passes(self):
+        self.write('workshop/CHANGENOTE-0.10.14.md', '0.10.14\n')
+        self.assertEqual(self.found(), [])
+        self.commit()
+        self.assertEqual(self.found(), [])
+        self.assertEqual(self.run_main(), 0)
+
+    def test_changenote_does_not_excuse_other_markdown(self):
+        self.write('workshop/CHANGENOTE-0.10.14.md', '0.10.14\n')
+        self.write('workshop/notes.md', 'notes\n')
+        self.commit()
+        self.assertEqual(self.found(), ['workshop/notes.md'])
+        self.assertEqual(self.run_main(), 1)
+
+    def test_changenote_near_misses_fail(self):
+        for path in (
+            'workshop/notes.md',
+            'workshop/sub/CHANGENOTE-1.2.3.md',
+            'docs/workshop/CHANGENOTE-1.2.3.md',
+            'CHANGENOTE-1.2.3.md',
+            'workshop/CHANGENOTE-1.2.3.MD',
+            'workshop/changenote-1.2.3.md',
+            'Workshop/CHANGENOTE-1.2.3.md',
+            'workshop/CHANGENOTE-1.2.md',
+            'workshop/CHANGENOTE-1.2.3.4.md',
+            'workshop/CHANGENOTE-1.2.3-rc1.md',
+            'workshop/CHANGENOTE-1.2.3.mdx',
+            'workshop/CHANGENOTE-1.2.3.md.md',
+            'workshop/CHANGENOTE-1.2.3.md.bak.md',
+            'workshop/CHANGENOTE-1x2x3.md',
+            'workshop/CHANGENOTE-\u0661.2.3.md',
+            'workshop\\CHANGENOTE-1.2.3.md',
+            'docs/plan.md',
+        ):
+            for change in (('A', None, path), ('C', 'README.md', path), ('R', 'notes.txt', path)):
+                with self.subTest(path=path, status=change[0]):
+                    self.assertEqual(md_ban.new_markdown([change], set()), [path])
+
+    def test_changenote_exception_is_anchored(self):
+        for path in ('workshop/CHANGENOTE-1.2.3.md.bak', 'workshop/CHANGENOTE-1.2.3.md\n'):
+            with self.subTest(path=path):
+                self.assertFalse(md_ban.is_changenote(path))
+
     def test_label_allows_new_markdown(self):
         self.write('plan.md', 'plan\n')
         self.commit()
