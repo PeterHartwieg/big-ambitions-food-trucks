@@ -315,11 +315,11 @@ class ParityTests(unittest.TestCase):
         self.refused('new_game',{'name':'FT a/b'},"'FT a/b' has characters a save's file name can't hold.")
         reply=self.mock.call('new_game',{'name':'FT new'})
         self.assertEqual(reply,{'loading':True,'name':'FT new','character':'FT Playtest','preset':'difficulty_normal'})
-        self.assertEqual(self.mock.load,{'name':'FT new','status':'pending','error':None,'new_game':'main menu'})
+        self.assertEqual(self.mock.load,{'name':'FT new','status':'pending','slow':False,'error':None,'new_game':'main menu'})
         self.refused('new_game',{'name':'FT other'},'new_game works from the main menu only; the game is at the loading now.')
         _,finish=self.mock.pending[-1]
         finish()
-        self.assertEqual(self.mock.load,{'name':'FT new','status':'done','error':None,'new_game':'saved'})
+        self.assertEqual(self.mock.load,{'name':'FT new','status':'done','slow':False,'error':None,'new_game':'saved'})
         state=self.mock.call('state',{})
         self.assertEqual((state['save'],state['clock']['day'],state['clock']['time'],state['clock']['paused'],state['money']),('FT new',1,'08:00',True,10000.))
         self.assertEqual(state['vehicles'],[])
