@@ -15,6 +15,8 @@ does not exist at the base, and is:
 A rename from one markdown path to another is allowed. Every markdown path that
 exists at the base is grandfathered, so edits to it pass.
 
+Release change notes named exactly workshop/CHANGENOTE-<x.y.z>.md are allowed.
+
 If --event points at a GitHub pull_request event payload whose pull request
 carries the label docs-approved, the check passes. Local runs have no label,
 so any new markdown fails. The script prints new paths and exits 1.
@@ -22,16 +24,22 @@ so any new markdown fails. The script prints new paths and exits 1.
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 APPROVAL_LABEL = "docs-approved"
 MARKDOWN_SUFFIXES = (".md", ".mdx")
+CHANGENOTE = re.compile(r"workshop/CHANGENOTE-\d+\.\d+\.\d+\.md", re.ASCII)
 
 
 def is_markdown(path):
     return path.lower().endswith(MARKDOWN_SUFFIXES)
+
+
+def is_changenote(path):
+    return CHANGENOTE.fullmatch(path) is not None
 
 
 def git(repo, *args):
@@ -63,7 +71,7 @@ def parse_name_status(out):
 def new_markdown(changes, base_paths):
     found = []
     for status, source, path in changes:
-        if not is_markdown(path) or path in base_paths:
+        if not is_markdown(path) or path in base_paths or is_changenote(path):
             continue
         if status == "A" or status == "C" or (status == "R" and not is_markdown(source)):
             found.append(path)
