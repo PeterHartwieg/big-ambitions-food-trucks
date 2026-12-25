@@ -36,6 +36,7 @@ namespace FoodTrucks
             public int Frame;
             public string? LoadName;
             public string? LoadStatus;
+            public bool LoadSlow;
         }
 
         internal static volatile Snapshot Current = new Snapshot();
@@ -208,6 +209,7 @@ namespace FoodTrucks
                 Save = game?.SaveGameName,
                 LoadName = TestBridgeCommands.LoadTarget,
                 LoadStatus = TestBridgeCommands.LoadStatus,
+                LoadSlow = TestBridgeCommands.LoadSlow,
             };
             if (game != null && scene == "city")
             {
@@ -291,7 +293,7 @@ namespace FoodTrucks
                 ["paused"] = s.Paused,
                 ["time_skip"] = s.TimeSkip,
                 ["frame"] = s.Frame,
-                ["load"] = s.LoadName == null ? null : new JObject { ["name"] = s.LoadName, ["status"] = s.LoadStatus },
+                ["load"] = s.LoadName == null ? null : new JObject { ["name"] = s.LoadName, ["status"] = s.LoadStatus, ["slow"] = s.LoadSlow },
             });
         }
     }

@@ -122,7 +122,7 @@ The client remembers the first session it sees and sends it on every call. On a 
 
 ### `GET /health`
 
-Answered on the HTTP thread from a per-frame snapshot, so it works while loading: `mod_version`, `bridge_version` (1), `scene` (`menu`, `loading`, `city`), `save`, `day`, `time`, `paused`, `time_skip`, `frame`, `load` (`name`, `status`), plus the lease fields above.
+Answered on the HTTP thread from a per-frame snapshot, so it works while loading: `mod_version`, `bridge_version` (1), `scene` (`menu`, `loading`, `city`), `save`, `day`, `time`, `paused`, `time_skip`, `frame`, `load` (`name`, `status`, `slow`), plus the lease fields above.
 
 ### `POST /call` and operations
 
@@ -277,9 +277,9 @@ Named poses never start inside geometry: a sphere sweep from the subject pulls t
 
 ### Save, load and new game
 
-`load` from the main menu runs the Load screen's button without its two mod questions; from an FT city it goes to the menu first. It waits until no loading screen is left before starting. Progress is `state.load` and `/health`'s `load`: `pending`, then `done` once the city is up and the mod has attached since the call, or `failed` with `error` (broken save, a load that died with a second loading screen, or nothing within 300 s). A game loading flag left on with no screen is never cleared by the bridge; restart the game.
+`load` from the main menu runs the Load screen's button without its two mod questions; from an FT city it goes to the menu first. It waits until no loading screen is left before starting. Progress is `state.load` and `/health`'s `load`: `pending`, then `done` once the city is up and the mod has attached since the call, or `failed` with `error` (broken save, a load that died with a second loading screen, or a time limit). A load that is not in the city after 300 s but still progresses stays `pending` with `slow: true` and one `is slow` log line; keep waiting. It fails once nothing has progressed for 300 s (scenes, the loading screen's stage and percentage, the loaded save, the mod's attach), once a menu step on the way has lasted 120 s with nothing progressing for 120 s, or after 1800 s in total. A frame longer than 5 s counts as 5 s without progress, so a frozen frame alone does not fail a load. Clients should wait up to 1830 s. A game loading flag left on with no screen is never cleared by the bridge; restart the game.
 
-`new_game` refuses an existing save name, a name the game would alter and a load already under way. It runs the game's steps (custom game, Normal values, tutorial off, character `FT Playtest` with a random look), renames the save, pauses and saves. `state.load.new_game` names the step; it fails after 600 s. Each new game is a character of its own, so its saves pass the FT character check.
+`new_game` refuses an existing save name, a name the game would alter and a load already under way. It runs the game's steps (custom game, Normal values, tutorial off, character `FT Playtest` with a random look), renames the save, pauses and saves. `state.load.new_game` names the step; it fails after 600 s, progressing or not, and never reports `slow`. Each new game is a character of its own, so its saves pass the FT character check.
 
 ## State
 
@@ -287,7 +287,7 @@ Named poses never start inside geometry: a sphere sweep from the subject pulls t
 {
   "save": "FT bridge", "scene": "city",
   "clock": { "day": 3, "weekday": "Wednesday", "time": "14:05", "paused": false, "speed": 1, "run_until": null, "arrived_at": null, "keep_needs": false },
-  "load": { "name": "FT bridge", "status": "done", "error": null, "new_game": null },
+  "load": { "name": "FT bridge", "status": "done", "slow": false, "error": null, "new_game": null },
   "money": 8164.0,
   "player": { "x": 0, "y": 0, "z": 0, "heading": 0, "in_vehicle": null, "at_hatch": null, "carrying": null, "activity": "on_foot",
               "clock_held_by": null, "needs": { "energy": 82.5, "hunger": 74.0, "happiness": 80.0, "happiness_modifiers": [], "warnings": [] },
@@ -459,7 +459,7 @@ tools/scenario run tests/game/scenarios/commissary-pay-on-delivery.json [--repor
   "steps": [
     { "note": "Prepare 'FT commissary-pay-on-delivery' by hand: ..." },
     { "call": "load", "args": { "name": "FT commissary-pay-on-delivery" } },
-    { "wait_state": "load.status", "not_equals": "pending", "timeout_s": 300 },
+    { "wait_state": "load.status", "not_equals": "pending", "timeout_s": 1830 },
     { "expect": "state", "path": "load.status", "equals": "done" },
     { "remember": "money", "from": "state", "path": "money" },
     { "call": "time", "args": { "run_until": { "day": "+1", "time": "08:05" }, "speed": 20 } },
