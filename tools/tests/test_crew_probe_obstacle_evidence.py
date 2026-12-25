@@ -1,10 +1,11 @@
 """Exercise the production JSON error helper with Newtonsoft, without Unity stubs."""
 from pathlib import Path
-import subprocess
-import tempfile
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/tests'))
+from dotnet_harness import build_harness, run_harness
 
 
 class ObstacleEvidenceTests(unittest.TestCase):
@@ -12,15 +13,7 @@ class ObstacleEvidenceTests(unittest.TestCase):
         source = (ROOT / 'unity/FoodTrucks/Scripts/CrewProbeTrafficEvidence.cs').read_text()
         helper = source[source.index('        private static void Incomplete('):
                         source.index('        private static JArray Vec(')]
-        with tempfile.TemporaryDirectory(prefix='ft-obstacle-evidence-') as temporary:
-            folder = Path(temporary)
-            major = subprocess.check_output(['dotnet', '--version'], text=True).split('.')[0]
-            (folder / 'Harness.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><DefineConstants>FOODTRUCKS_CREW_DRIVING_DEV</DefineConstants><OutputType>Exe</OutputType><TargetFramework>net{major}.0</TargetFramework>
-<Nullable>enable</Nullable><NuGetAudit>false</NuGetAudit></PropertyGroup>
-<ItemGroup><PackageReference Include="Newtonsoft.Json" Version="13.0.2" /></ItemGroup>
-</Project>''')
-            (folder / 'Program.cs').write_text('''using System;
+        program = '''using System;
 using Newtonsoft.Json.Linq;
 static class Program {
 ''' + helper + '''
@@ -43,14 +36,7 @@ static class Program {
         Console.WriteLine("obstacle error regression passed");
     }
 }
-''')
-            built = subprocess.run(
-                ['dotnet', 'build', str(folder / 'Harness.csproj'), '--nologo', '-v:q',
-                 '-m:1', '-nr:false', '-p:UseSharedCompilation=false'],
-                capture_output=True, text=True, timeout=120)
-            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
-            ran = subprocess.run(
-                ['dotnet', str(folder / f'bin/Debug/net{major}.0/Harness.dll')],
-                capture_output=True, text=True, timeout=30)
-            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
-            self.assertIn('obstacle error regression passed', ran.stdout)
+'''
+        ran = run_harness(build_harness({'Program.cs': program}, newtonsoft=True, defines=['FOODTRUCKS_CREW_DRIVING_DEV'], implicit_usings=False), timeout=30)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn('obstacle error regression passed', ran.stdout)

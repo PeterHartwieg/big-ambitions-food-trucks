@@ -1,28 +1,23 @@
 """Run the bridge's actual building-click binding with small native API doubles, without Unity or a game PC."""
-import os
 from pathlib import Path
 import shutil
-import subprocess
-import tempfile
+import sys
 import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/tests'))
+from dotnet_harness import build_harness, run_harness
 
 
 class BuildingUseBindingTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('dotnet'), 'native binding harness needs dotnet')
     def test_id_click_ignores_desktop_pointer_but_keeps_native_walk_and_entry_guards(self):
-        source = (Path(__file__).resolve().parents[2] / 'unity/FoodTrucks/Scripts/TestBridgeLife.cs').read_text()
+        source = (ROOT / 'unity/FoodTrucks/Scripts/TestBridgeLife.cs').read_text()
         start = source.index('        private static bool UseBuildingClick(')
         method = source[start:source.index('        private static object UseClick(', start)]
         start = source.index('        private sealed class UseNoticeCapture')
         notice_capture = source[start:source.index('        private static bool UseBuildingClick(', start)]
-        major = subprocess.check_output(['dotnet', '--version'], text=True).strip().split('.')[0]
-        with tempfile.TemporaryDirectory(prefix='ft-building-use-') as folder:
-            root = Path(folder)
-            (root / 'Harness.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net{major}.0</TargetFramework>
-<Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><NuGetAudit>false</NuGetAudit>
-<UseSharedCompilation>false</UseSharedCompilation></PropertyGroup></Project>''')
-            (root / 'Program.cs').write_text('''
+        program = '''
 record struct Vector3(int X) { public static Vector3 zero => new(0); }
 enum NotificationType { Error, Info }
 static class Notifications {
@@ -129,12 +124,10 @@ class Harness {
         Console.WriteLine("PASS: building use preserves cargo, native guards, virtual interaction and arrival ordering");
     }
 }
-''')
-            result = subprocess.run(['dotnet', 'run', '--project', str(root / 'Harness.csproj'), '-m:1', '--verbosity', 'quiet'],
-                                    env={**os.environ, 'MSBUILDDISABLENODEREUSE': '1', 'DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER': '1'},
-                                    capture_output=True, text=True, timeout=90)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn('PASS: building use', result.stdout)
+'''
+        result = run_harness(build_harness({'Program.cs': program}), timeout=90)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('PASS: building use', result.stdout)
 
 
 if __name__ == '__main__':

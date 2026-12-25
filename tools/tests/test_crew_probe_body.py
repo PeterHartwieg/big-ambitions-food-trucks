@@ -3,40 +3,27 @@
 Stub verification is not evidence of native physics or successful powered driving.
 """
 from pathlib import Path
-import subprocess
-import tempfile
+import sys
 import unittest
-from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/tests'))
+from dotnet_harness import build_harness, run_harness
 
 
 class CrewBodyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        directory = tempfile.TemporaryDirectory(prefix='ft-crew-body-')
-        cls.addClassCleanup(directory.cleanup)
-        folder = Path(directory.name)
-        major = subprocess.check_output(['dotnet', '--version'], text=True).split('.')[0]
         files = [ROOT / 'unity/FoodTrucks/Scripts' / name
                  for name in ('CrewProbeBody.cs', 'CrewProbeShape.cs', 'CrewProbeTrigger.cs')]
         files += [ROOT / 'tools/tests/crew_probe_body' / name
                   for name in ('Stubs.cs', 'Scenarios.cs')]
         files += sorted((ROOT / 'Core/CrewDriving').glob('*.cs'))
-        includes = ''.join(f'<Compile Include="{escape(str(p))}" />' for p in files)
-        (folder / 'Harness.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net{major}.0</TargetFramework>
-<DefineConstants>FOODTRUCKS_CREW_DRIVING_DEV;CREW_PROBE_BODY_TESTS</DefineConstants><Nullable>enable</Nullable><EnableDefaultCompileItems>false</EnableDefaultCompileItems><NuGetAudit>false</NuGetAudit></PropertyGroup>
-<ItemGroup>{includes}</ItemGroup></Project>''')
-        built = subprocess.run(['dotnet', 'build', str(folder / 'Harness.csproj'), '--nologo', '-v:q',
-                                '-m:1', '-nr:false', '-p:UseSharedCompilation=false'],
-                               capture_output=True, text=True, timeout=120)
-        if built.returncode:
-            raise AssertionError(built.stdout + built.stderr)
-        cls.dll = folder / f'bin/Debug/net{major}.0/Harness.dll'
+        cls.dll = build_harness({}, files, implicit_usings=False,
+                                defines=['FOODTRUCKS_CREW_DRIVING_DEV', 'CREW_PROBE_BODY_TESTS'])
 
     def run_case(self, name):
-        ran = subprocess.run(['dotnet', str(self.dll), name], capture_output=True, text=True, timeout=60)
+        ran = run_harness(self.dll, name, timeout=60)
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         self.assertIn('PASS:', ran.stdout)
 

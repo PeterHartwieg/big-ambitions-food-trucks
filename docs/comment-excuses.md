@@ -64,7 +64,7 @@ Code comments are banned (see `AGENTS.md`). The comments listed here were kept b
 - `tools/run-remote.sh:30` workaround
 - `tools/tests/crew_probe_shape/Scenarios.cs:68` known-gap
 - `tools/tests/event_locations/Scenarios.cs:235` imperfect-choice
-- `tools/tests/test_crew_employee_screen.py:85` workaround
+- `tools/tests/test_crew_employee_screen.py:78` workaround
 - `unity/BuildEditor/CartAssets.cs:17` temporary
 - `unity/BuildEditor/CartAssets.cs:138-141` workaround
 - `unity/BuildEditor/CommissaryAssets.cs:12-20` imperfect-choice

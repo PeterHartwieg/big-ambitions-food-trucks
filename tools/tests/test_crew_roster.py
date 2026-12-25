@@ -1,10 +1,11 @@
 """Exercise the production roster admission and UI with controlled employee/UI boundaries."""
 from pathlib import Path
-import subprocess
-import tempfile
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/tests'))
+from dotnet_harness import build_harness, run_harness
 
 
 def method(filename, signature):
@@ -20,21 +21,12 @@ def method(filename, signature):
 
 class CrewRosterTests(unittest.TestCase):
     def test_add_replace_remove_and_keep_offering_employees_beyond_serving_capacity(self):
-        with tempfile.TemporaryDirectory(prefix='ft-crew-roster-') as directory:
-            folder = Path(directory)
-            source = HARNESS.replace('/* ADD */', method('HireCrew.cs', 'public static bool Add('))
-            source = source.replace('/* CREW */', method('BizManWeekPlan.cs', 'private static void Crew('))
-            source = source.replace('/* CHOOSE */', method('BizManVehiclePage.cs', 'internal static void ChooseCrew('))
-            (folder / 'Program.cs').write_text(source)
-            (folder / 'Harness.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
-<OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable>
-<ImplicitUsings>enable</ImplicitUsings><NuGetAudit>false</NuGetAudit></PropertyGroup><ItemGroup>
-<ProjectReference Include="{ROOT / 'Core/FoodTrucks.Core.csproj'}" />
-<PackageReference Include="Newtonsoft.Json" Version="13.0.2" /></ItemGroup></Project>''')
-            result = subprocess.run(['dotnet', 'run', '--project', str(folder / 'Harness.csproj'), '-v:q'],
-                                    capture_output=True, text=True, timeout=120)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn('PASS: crew roster', result.stdout)
+        source = HARNESS.replace('/* ADD */', method('HireCrew.cs', 'public static bool Add('))
+        source = source.replace('/* CREW */', method('BizManWeekPlan.cs', 'private static void Crew('))
+        source = source.replace('/* CHOOSE */', method('BizManVehiclePage.cs', 'internal static void ChooseCrew('))
+        result = run_harness(build_harness({'Program.cs': source}, core=True, newtonsoft=True), timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('PASS: crew roster', result.stdout)
 
 
 HARNESS = r'''

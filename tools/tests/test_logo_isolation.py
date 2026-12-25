@@ -3,11 +3,12 @@
 Native rendering/Unity lifetime still require the manual checks in the release evidence.
 """
 from pathlib import Path
-import subprocess
-import tempfile
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/tests'))
+from dotnet_harness import build_harness, run_harness
 
 
 def method(source, signature):
@@ -29,15 +30,10 @@ class LogoIsolationTests(unittest.TestCase):
                              ('RefreshPrefix(', 'UpdateSavePrefix(', 'SavePrefix('))
         ours = next(line.strip() for line in editor.splitlines() if 'private static bool Ours(' in line)
         generator = method(logos, 'internal static void GeneratorPrefix(')
-        with tempfile.TemporaryDirectory(prefix='ft-logo-isolation-') as tmp:
-            folder = Path(tmp)
-            (folder / 'Check.csproj').write_text('''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
-<OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><NuGetAudit>false</NuGetAudit>
-</PropertyGroup><ItemGroup><PackageReference Include="Newtonsoft.Json" Version="13.0.2" /></ItemGroup></Project>''')
-            (folder / 'Program.cs').write_text(STUBS + '\nclass TruckLogoEditor {\n' + MEMBERS + ours + '\n' + prefixes + '\n' + CHECK + '\n}\nclass TruckLogos {\n' + GENERATOR + generator + '\n}\n')
-            run = subprocess.run(['dotnet', 'run', '--project', str(folder / 'Check.csproj'), '-c', 'Release'], capture_output=True, text=True, timeout=120)
-            self.assertEqual(0, run.returncode, run.stdout + run.stderr)
-            self.assertIn('PASS ordinary shops and generator isolation', run.stdout)
+        program = STUBS + '\nclass TruckLogoEditor {\n' + MEMBERS + ours + '\n' + prefixes + '\n' + CHECK + '\n}\nclass TruckLogos {\n' + GENERATOR + generator + '\n}\n'
+        run = run_harness(build_harness({'Program.cs': program}, newtonsoft=True, configuration='Release'), timeout=120)
+        self.assertEqual(0, run.returncode, run.stdout + run.stderr)
+        self.assertIn('PASS ordinary shops and generator isolation', run.stdout)
 
 
 STUBS = '''

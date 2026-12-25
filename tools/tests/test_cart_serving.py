@@ -1,11 +1,11 @@
 """Exercise the real cart adapter against controlled navigation, without Unity or game assemblies."""
 from pathlib import Path
-import subprocess
-import tempfile
+import sys
 import unittest
-from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/tests'))
+from dotnet_harness import build_harness, run_harness
 
 
 class CartServingTests(unittest.TestCase):
@@ -17,39 +17,24 @@ class CartServingTests(unittest.TestCase):
         self.assertNotIn('cartServing.Open(', body)
 
     def test_placement_fallback_hold_and_release(self):
-        with tempfile.TemporaryDirectory(prefix='ft-cart-serving-') as folder:
-            root = Path(folder)
-            major = subprocess.check_output(['dotnet', '--version'], text=True).split('.')[0]
-            source = escape(str(ROOT / 'unity/FoodTrucks/Scripts/CartServing.cs'))
-            ground = escape(str(ROOT / 'unity/FoodTrucks/Scripts/CartGroundPlacement.cs'))
-            stance = escape(str(ROOT / 'Core/Fleet/CartStance.cs'))
-            world = escape(str(ROOT / 'unity/FoodTrucks/Scripts/CartStanceWorld.cs'))
-            window = escape(str(ROOT / 'Core/Fleet/WorkWindow.cs'))
-            hatch = escape(str(ROOT / 'Core/Fleet/HatchSide.cs'))
-            queue = (ROOT / 'unity/FoodTrucks/Scripts/CartQueueView.cs').read_text()
-            visible = queue[queue.index('internal static void Visible('):queue.index('public static IReadOnlyList<Vector3>? PlacesOf(')]
-            street = queue[queue.index('internal static string? OnStreet('):queue.index('internal static bool CrossesRoad(')]
-            legality = (ROOT / 'unity/FoodTrucks/Scripts/Legality.cs').read_text()
-            lanes = (ROOT / 'unity/FoodTrucks/Scripts/HatchCheck.cs').read_text()
-            lanes = (lanes[lanes.index('internal sealed class TrafficLanes'):lanes.index('        public float? Distance(')]
-                     + lanes[lanes.index('        private List<((double'):lanes.index('        public (Vector3 Point, Vector3 Direction)? Nearest')]
-                     + lanes[lanes.index('        public bool Known'):lanes.rindex('}')])
-            reach = escape(str(ROOT / 'Core/Fleet/LaneReach.cs'))
-            parking = legality[legality.index('public static bool InParkingArea'):legality.index('public const float WheelBoxHalfWidth')]
-            surface = legality[legality.index('private static readonly RaycastHit[] surfaceHits'):legality.index('public static bool RoadBelow(')]
-            (root / 'Harness.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net{major}.0</TargetFramework>
-<ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><NuGetAudit>false</NuGetAudit></PropertyGroup>
-<ItemGroup><Compile Include="{reach}" /><Compile Include="{hatch}" /><Compile Include="{source}" Link="CartServing.cs" /><Compile Include="{ground}" Link="CartGroundPlacement.cs" /><Compile Include="{stance}" Link="CartStance.cs" /><Compile Include="{world}" Link="CartStanceWorld.cs" /><Compile Include="{window}" Link="WorkWindow.cs" /></ItemGroup></Project>''')
-            (root / 'Program.cs').write_text(HARNESS.replace('VISIBLE_METHOD', visible).replace('STREET_METHODS', street).replace('SURFACE_METHODS', parking + surface).replace('LANE_METHODS', lanes))
-            built = subprocess.run(['dotnet', 'build', str(root / 'Harness.csproj'), '--nologo', '-v:q',
-                                    '-m:1', '-nr:false', '-p:UseSharedCompilation=false'],
-                                   capture_output=True, text=True, timeout=120)
-            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
-            ran = subprocess.run(['dotnet', str(root / f'bin/Debug/net{major}.0/Harness.dll')],
-                                 capture_output=True, text=True, timeout=30)
-            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
-            self.assertIn('PASS: cart serving pavement, reachable placements, fallback, idle hold and release', ran.stdout)
+        queue = (ROOT / 'unity/FoodTrucks/Scripts/CartQueueView.cs').read_text()
+        visible = queue[queue.index('internal static void Visible('):queue.index('public static IReadOnlyList<Vector3>? PlacesOf(')]
+        street = queue[queue.index('internal static string? OnStreet('):queue.index('internal static bool CrossesRoad(')]
+        legality = (ROOT / 'unity/FoodTrucks/Scripts/Legality.cs').read_text()
+        lanes = (ROOT / 'unity/FoodTrucks/Scripts/HatchCheck.cs').read_text()
+        lanes = (lanes[lanes.index('internal sealed class TrafficLanes'):lanes.index('        public float? Distance(')]
+                 + lanes[lanes.index('        private List<((double'):lanes.index('        public (Vector3 Point, Vector3 Direction)? Nearest')]
+                 + lanes[lanes.index('        public bool Known'):lanes.rindex('}')])
+        parking = legality[legality.index('public static bool InParkingArea'):legality.index('public const float WheelBoxHalfWidth')]
+        surface = legality[legality.index('private static readonly RaycastHit[] surfaceHits'):legality.index('public static bool RoadBelow(')]
+        files = [ROOT / 'unity/FoodTrucks/Scripts' / name
+                 for name in ('CartServing.cs', 'CartGroundPlacement.cs', 'CartStanceWorld.cs')]
+        files += [ROOT / 'Core/Fleet' / name
+                  for name in ('LaneReach.cs', 'HatchSide.cs', 'CartStance.cs', 'WorkWindow.cs')]
+        program = HARNESS.replace('VISIBLE_METHOD', visible).replace('STREET_METHODS', street).replace('SURFACE_METHODS', parking + surface).replace('LANE_METHODS', lanes)
+        ran = run_harness(build_harness({'Program.cs': program}, files), timeout=30)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn('PASS: cart serving pavement, reachable placements, fallback, idle hold and release', ran.stdout)
 
 
 HARNESS = r'''

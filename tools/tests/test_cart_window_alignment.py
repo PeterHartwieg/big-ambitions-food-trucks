@@ -1,11 +1,11 @@
 """Run the display adapter and the actual queue placement method with controlled Unity/nav fakes."""
 from pathlib import Path
-import subprocess
-import tempfile
+import sys
 import unittest
-from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/tests'))
+from dotnet_harness import build_harness, run_harness
 
 
 def block(source, marker):
@@ -29,23 +29,12 @@ class CartWindowAlignmentTests(unittest.TestCase):
         ensure = block(source, 'private QueueLine EnsureLine(')
         create = block(source, 'private QueueLine CreateLine(')
         side = block(source, 'public static int? QueueSide(')
-        with tempfile.TemporaryDirectory(prefix='ft-cart-alignment-') as folder:
-            root = Path(folder)
-            major = subprocess.check_output(['dotnet', '--version'], text=True).split('.')[0]
-            sources = ['unity/FoodTrucks/Scripts/VehicleDisplays.cs', 'Core/Fleet/CartStance.cs', 'unity/FoodTrucks/Scripts/CartStanceWorld.cs']
-            items = ''.join(f'<Compile Include="{escape(str(ROOT / s))}" Link="{Path(s).name}" />' for s in sources)
-            (root / 'Harness.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net{major}.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><NuGetAudit>false</NuGetAudit></PropertyGroup>
-<ItemGroup>{items}</ItemGroup></Project>''')
-            methods = ('\nnamespace FoodTrucks {\n' + shape + '\npartial class QueueLine {\n' + place + '\n' + reject + '\n' + layout +
-                       '\n}\npartial class CartQueueView {\n' + side + '\n' + ensure + '\n' + create + '\n}\n}\n')
-            (root / 'Program.cs').write_text(HARNESS + methods)
-            built = subprocess.run(['dotnet', 'build', str(root / 'Harness.csproj'), '--nologo', '-v:q', '-m:1',
-                                    '-nr:false', '-p:UseSharedCompilation=false'], capture_output=True, text=True, timeout=120)
-            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
-            ran = subprocess.run(['dotnet', str(root / f'bin/Debug/net{major}.0/Harness.dll')], capture_output=True, text=True, timeout=30)
-            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
-            self.assertIn('PASS: immediate cart displays and anchored first customer', ran.stdout)
+        sources = ['unity/FoodTrucks/Scripts/VehicleDisplays.cs', 'Core/Fleet/CartStance.cs', 'unity/FoodTrucks/Scripts/CartStanceWorld.cs']
+        methods = ('\nnamespace FoodTrucks {\n' + shape + '\npartial class QueueLine {\n' + place + '\n' + reject + '\n' + layout +
+                   '\n}\npartial class CartQueueView {\n' + side + '\n' + ensure + '\n' + create + '\n}\n}\n')
+        ran = run_harness(build_harness({'Program.cs': HARNESS + methods}, [ROOT / s for s in sources]), timeout=30)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn('PASS: immediate cart displays and anchored first customer', ran.stdout)
 
 
 HARNESS = r'''
