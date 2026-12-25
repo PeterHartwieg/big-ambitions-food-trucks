@@ -1,10 +1,11 @@
 """Execute the production simulated-drive coroutine at interrupted clock boundaries."""
 from pathlib import Path
-import subprocess
-import tempfile
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/tests'))
+from dotnet_harness import build_harness, run_harness
 
 class SimulatedDriveTests(unittest.TestCase):
     def test_arrival_requires_the_original_clock_to_reach_its_target(self):
@@ -12,17 +13,9 @@ class SimulatedDriveTests(unittest.TestCase):
         start = source.index('        private static IEnumerator DriveSteps(')
         end = source.index('        private static IEnumerator Ride(', start)
         method = source[start:end]
-        with tempfile.TemporaryDirectory(prefix='ft-simulated-drive-') as directory:
-            folder = Path(directory)
-            (folder / 'Harness.csproj').write_text('''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
-<OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings>
-<NuGetAudit>false</NuGetAudit></PropertyGroup><ItemGroup>
-<PackageReference Include="Newtonsoft.Json" Version="13.0.2" /></ItemGroup></Project>''')
-            (folder / 'Program.cs').write_text(STUB + method + CASES)
-            result = subprocess.run(['dotnet', 'run', '--project', str(folder / 'Harness.csproj'), '-v:q'],
-                                    capture_output=True, text=True, timeout=120)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn('PASS: simulated drive boundaries', result.stdout)
+        result = run_harness(build_harness({'Program.cs': STUB + method + CASES}, newtonsoft=True, nullable=False), timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('PASS: simulated drive boundaries', result.stdout)
 
 STUB = '''using System.Collections;
 using Newtonsoft.Json.Linq;

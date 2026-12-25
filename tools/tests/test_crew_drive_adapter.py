@@ -5,46 +5,23 @@ geometry, fuel/damage persistence, braking and Harmony installation still need
 the parent's native compile and in-game checks.
 """
 from pathlib import Path
-import shutil
-import subprocess
-import tempfile
+import sys
 import unittest
-from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/tests'))
+from dotnet_harness import build_harness, run_harness
 
 
 class CrewDriveAdapterTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        directory = tempfile.TemporaryDirectory(prefix='ft-crew-drive-adapter-')
-        cls.addClassCleanup(directory.cleanup)
-        folder = Path(directory.name)
-        shutil.copytree(ROOT / 'Core', folder / 'Core',
-                        ignore=shutil.ignore_patterns('bin', 'obj'))
-        major = subprocess.check_output(['dotnet', '--version'], text=True).split('.')[0]
-        includes = ''.join(
-            f'<Compile Include="{escape(str(ROOT / "unity/FoodTrucks/Scripts" / name))}" />'
-            for name in ('CrewDriveProbe.cs', 'CrewProbeHooks.cs'))
-        (folder / 'Harness.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><DefineConstants>FOODTRUCKS_CREW_DRIVING_DEV</DefineConstants>
-<OutputType>Exe</OutputType><TargetFramework>net{major}.0</TargetFramework>
-<ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><NuGetAudit>false</NuGetAudit>
-<EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup><ItemGroup>
-<Compile Include="Program.cs" />{includes}<ProjectReference Include="Core/FoodTrucks.Core.csproj" />
-<PackageReference Include="Newtonsoft.Json" Version="13.0.2" />
-</ItemGroup></Project>''')
-        (folder / 'Program.cs').write_text(HARNESS)
-        built = subprocess.run(
-            ['dotnet', 'build', str(folder / 'Harness.csproj'), '--nologo', '-v:q',
-             '-m:1', '-nr:false', '-p:UseSharedCompilation=false', '-p:NuGetAudit=false'],
-            capture_output=True, text=True, timeout=120)
-        if built.returncode:
-            raise AssertionError(built.stdout + built.stderr)
-        cls.dll = folder / f'bin/Debug/net{major}.0/Harness.dll'
+        files = [ROOT / 'unity/FoodTrucks/Scripts' / name for name in ('CrewDriveProbe.cs', 'CrewProbeHooks.cs')]
+        cls.dll = build_harness({'Program.cs': HARNESS}, files, core=True, newtonsoft=True,
+                                defines=['FOODTRUCKS_CREW_DRIVING_DEV'])
 
     def run_case(self, *args):
-        ran = subprocess.run(['dotnet', str(self.dll), *args], capture_output=True,
-                             text=True, timeout=30)
+        ran = run_harness(self.dll, *args, timeout=30)
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         self.assertIn('PASS:', ran.stdout)
 

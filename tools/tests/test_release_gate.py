@@ -1,22 +1,17 @@
 """Compile the actual release seam; development probe tests opt in explicitly."""
 from pathlib import Path
-import subprocess
-import tempfile
+import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/tests'))
+from dotnet_harness import build_harness, run_harness
 
 class ReleaseGateTests(unittest.TestCase):
     def test_release_cannot_acquire_or_start_physical_driving(self):
-        with tempfile.TemporaryDirectory(prefix='ft-release-gate-') as temp:
-            folder = Path(temp)
-            files = list((ROOT / 'unity/FoodTrucks/Scripts').glob('CrewProbe*.cs'))
-            files += [ROOT / 'unity/FoodTrucks/Scripts' / name for name in ('CrewDriveProbe.cs', 'TestBridgeCrewDrive.cs')]
-            includes = ''.join(f'<Compile Include="{p}" />' for p in files)
-            (folder / 'Gate.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
-<OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable>
-<NuGetAudit>false</NuGetAudit></PropertyGroup><ItemGroup>{includes}</ItemGroup></Project>''')
-            (folder / 'Program.cs').write_text('''using System;
+        files = list((ROOT / 'unity/FoodTrucks/Scripts').glob('CrewProbe*.cs'))
+        files += [ROOT / 'unity/FoodTrucks/Scripts' / name for name in ('CrewDriveProbe.cs', 'TestBridgeCrewDrive.cs')]
+        program = '''using System;
 using System.Reflection;
 class VehicleController { }
 class Program {
@@ -37,10 +32,10 @@ class Program {
    if (t.Name.StartsWith("CrewProbe") || t.Name == "TestBridgeCommands") throw new Exception("Developer type survived");
   Console.WriteLine("PASS release cannot enable physical driving");
  }
-}''')
-            result = subprocess.run(['dotnet', 'run', '--project', str(folder / 'Gate.csproj'), '-c', 'Release'], text=True, capture_output=True, timeout=120)
-            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-            self.assertIn('PASS release', result.stdout)
+}'''
+        result = run_harness(build_harness({'Program.cs': program}, files, implicit_usings=False, configuration='Release'), timeout=120)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn('PASS release', result.stdout)
 
     def test_shipped_player_text_and_tuning_expose_no_physical_driving(self):
         import re

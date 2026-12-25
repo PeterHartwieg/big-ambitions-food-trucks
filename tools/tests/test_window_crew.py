@@ -1,11 +1,11 @@
 """Exercise the real window crew adapter (WindowCrew.cs) against stand-in game types, without Unity or game assemblies."""
 from pathlib import Path
-import subprocess
-import tempfile
+import sys
 import unittest
-from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools/tests'))
+from dotnet_harness import build_harness, run_harness
 SOURCES = ['unity/FoodTrucks/Scripts/WindowCrew.cs', 'unity/FoodTrucks/Scripts/CartStanceWorld.cs',
            'Core/Fleet/CartStance.cs', 'Core/Fleet/WindowPlaces.cs', 'unity/FoodTrucks/Scripts/CartGroundPlacement.cs',
            'Core/Fleet/WorkWindow.cs', 'Core/Fleet/HatchSide.cs']
@@ -13,23 +13,9 @@ SOURCES = ['unity/FoodTrucks/Scripts/WindowCrew.cs', 'unity/FoodTrucks/Scripts/C
 
 class WindowCrewTests(unittest.TestCase):
     def test_cart_crew_at_the_equipment_midpoint_and_truck_crew_unchanged(self):
-        with tempfile.TemporaryDirectory(prefix='ft-window-crew-') as folder:
-            root = Path(folder)
-            major = subprocess.check_output(['dotnet', '--version'], text=True).split('.')[0]
-            items = ''.join(f'<Compile Include="{escape(str(ROOT / s))}" Link="{Path(s).name}" />' for s in SOURCES)
-            (root / 'Harness.csproj').write_text(f'''<Project Sdk="Microsoft.NET.Sdk">
-<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net{major}.0</TargetFramework>
-<ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><NuGetAudit>false</NuGetAudit></PropertyGroup>
-<ItemGroup>{items}</ItemGroup></Project>''')
-            (root / 'Program.cs').write_text(HARNESS)
-            built = subprocess.run(['dotnet', 'build', str(root / 'Harness.csproj'), '--nologo', '-v:q',
-                                    '-m:1', '-nr:false', '-p:UseSharedCompilation=false'],
-                                   capture_output=True, text=True, timeout=120)
-            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
-            ran = subprocess.run(['dotnet', str(root / f'bin/Debug/net{major}.0/Harness.dll')],
-                                 capture_output=True, text=True, timeout=30)
-            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
-            self.assertIn('PASS: window crew at the cart equipment midpoint and the truck hatch', ran.stdout)
+        ran = run_harness(build_harness({'Program.cs': HARNESS}, [ROOT / s for s in SOURCES]), timeout=30)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn('PASS: window crew at the cart equipment midpoint and the truck hatch', ran.stdout)
 
 
 HARNESS = r'''
