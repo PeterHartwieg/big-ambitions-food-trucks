@@ -14,7 +14,7 @@
     },
     {
       "wait_state": "load.status",
-      "timeout_s": 300,
+      "timeout_s": 1830,
       "not_equals": "pending"
     },
     {

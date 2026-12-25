@@ -342,14 +342,14 @@ class Mock:
         self.state['licence']={'until_day': None, 'permits': 0, 'course_done': False, 'todos': []}
         self.event(f"Test bridge: new game character '{NEW_GAME_CHARACTER}' made; to the city as '{name}'.")
         result=self.save_city(name)
-        self.load={'name':name,'status':'done','error':None,'new_game':'saved'}
+        self.load={'name':name,'status':'done','slow':False,'error':None,'new_game':'saved'}
         self.event(f"Test bridge: new game saved as '{name}' ({result['bytes']} bytes); paused.")
         self.event(f"Test bridge: load '{name}' done: day 1, the mod's save data attached.")
 
     def finish_load(self, name):
         self.finish_work()
         self.restore(name, emit=False)
-        self.load={'name':name,'status':'done','error':None,'new_game':None}
+        self.load={'name':name,'status':'done','slow':False,'error':None,'new_game':None}
         if self.logistics and self.logistics['plan']['destinations']:
             dests=self.logistics['plan']['destinations']
             self.event(f"Commissary logistics: {len(dests)} plan destinations at commissaries: "+'; '.join(f"{d['site']} from {self.logistics['warehouse']['name']}, {len(d['targets'])} targets" for d in dests)+'.')
@@ -987,7 +987,7 @@ class Mock:
             return dict(ok=True,session=self.session,mod_version='0.9.10',bridge_version=1,scene='menu',save=None,day=None,time=None,paused=None,time_skip=None,frame=0,load=None)
         return dict(ok=True, session=self.session, mod_version='0.9.10', bridge_version=1, scene=self.state['scene'],
                     save=self.state['save'], day=c.get('day'), time=c.get('time'), paused=c.get('paused'), time_skip=self.time_skip if self.state['scene']=='city' else None,
-                    frame=self.frame, load=None if self.load is None else {k:self.load[k] for k in ('name','status')})
+                    frame=self.frame, load=None if self.load is None else {k:self.load[k] for k in ('name','status','slow')})
 
     def events(self, since):
         since = max(since, 1)
@@ -2518,7 +2518,7 @@ class Mock:
             self.require_character(self.saves[name]['character'])
             if self.state['scene']=='city': self.require_character()
             if self.state['scene']=='menu' and self.character_creator: raise ValueError('load works from the main menu or the city, not the character creator.')
-            self.load={'name':name,'status':'pending','error':None,'new_game':None}
+            self.load={'name':name,'status':'pending','slow':False,'error':None,'new_game':None}
             self.state['scene']='loading'
             self.event(f"Test bridge: loading '{name}' (Mock character, day {self.saves[name]['state']['clock']['day']}).")
             self.pending.append((time.monotonic()+.05,lambda:self.finish_load(name)))
@@ -2533,7 +2533,7 @@ class Mock:
                 raise ValueError(f"new_game works from the main menu only; the game is at the {'character creator' if scene=='menu' else scene} now.")
             if self.load and self.load['status']=='pending': raise ValueError(f"A load of '{self.load['name']}' is under way; wait for it (state.load).")
             if name in self.saves: raise ValueError(f"A save named '{name}' exists already; new_game never writes over a save: pick another FT name.")
-            self.load={'name':name,'status':'pending','error':None,'new_game':'main menu'}
+            self.load={'name':name,'status':'pending','slow':False,'error':None,'new_game':'main menu'}
             self.state['scene']='loading'
             self.event(f"Test bridge: new game '{name}' (custom, Normal values, tutorial off), to the character creator.")
             self.pending.append((time.monotonic()+.05,lambda:self.finish_new_game(name)))

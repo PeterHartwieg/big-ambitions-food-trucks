@@ -4,6 +4,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using FoodTrucks.Core.Common;
 using HarmonyLib;
 using IngameDebugConsole;
 using Newtonsoft.Json.Linq;
@@ -703,13 +704,13 @@ namespace FoodTrucks
 
         private static IEnumerator LoadFromMenu(SaveGameManager.SaveGameStruct save)
         {
-            var deadline = UnityEngine.Time.realtimeSinceStartup + MenuSeconds;
+            var started = UnityEngine.Time.realtimeSinceStartup;
             while (LoadScene.isLoading || LoadingScreenUp() || !InstanceBehavior<MainMenuController>.IsInitialized)
             {
                 if (LoadStatus != "pending") yield break;
-                if (UnityEngine.Time.realtimeSinceStartup > deadline)
+                if (MenuStepStuck(started))
                 {
-                    EndLoad("failed", $"the main menu's last loading screen didn't go within {MenuSeconds:F0} seconds; {Where()}");
+                    EndLoad("failed", $"the main menu's last loading screen didn't go and nothing progressed for {MenuSeconds:F0} seconds; {Where()}");
                     yield break;
                 }
                 yield return null;
@@ -727,28 +728,31 @@ namespace FoodTrucks
 
         private const float MenuSeconds = 120f;
 
+        private static bool MenuStepStuck(float started) =>
+            loadWatch != null && loadWatch.StepStuck(UnityEngine.Time.realtimeSinceStartup, started, MenuSeconds);
+
         private static IEnumerator LoadFromCity(SaveGameManager.SaveGameStruct save)
         {
-            var deadline = UnityEngine.Time.realtimeSinceStartup + MenuSeconds;
+            var started = UnityEngine.Time.realtimeSinceStartup;
             while (LoadScene.isLoading || LoadingScreenUp())
             {
                 if (LoadStatus != "pending") yield break;
-                if (UnityEngine.Time.realtimeSinceStartup > deadline)
+                if (MenuStepStuck(started))
                 {
-                    EndLoad("failed", $"the city's last loading screen didn't go within {MenuSeconds:F0} seconds; {Where()}");
+                    EndLoad("failed", $"the city's last loading screen didn't go and nothing progressed for {MenuSeconds:F0} seconds; {Where()}");
                     yield break;
                 }
                 yield return null;
             }
             Log.Info($"Test bridge: to the main menu, to load '{save.name}'.");
             yield return LoadScene.LoadMainMenuFromCity();
-            deadline = UnityEngine.Time.realtimeSinceStartup + MenuSeconds;
+            started = UnityEngine.Time.realtimeSinceStartup;
             while (Scene() != "menu")
             {
                 if (LoadStatus != "pending") yield break;
-                if (UnityEngine.Time.realtimeSinceStartup > deadline)
+                if (MenuStepStuck(started))
                 {
-                    EndLoad("failed", $"the main menu didn't come up within {MenuSeconds:F0} seconds; {Where()}");
+                    EndLoad("failed", $"the main menu didn't come up and nothing progressed for {MenuSeconds:F0} seconds; {Where()}");
                     yield break;
                 }
                 yield return null;
@@ -780,6 +784,8 @@ namespace FoodTrucks
         {
             if (MainInstance == null)
                 Log.Error("Test bridge: InstanceBehavior<LoadingScreen>.IsMainInstance isn't there; a load that dies with its loading screen can't be detected, so the game's loading flag is only reported, never cleared.");
+            if (ScreenBar == null || ScreenText == null)
+                Log.Error("Test bridge: LoadingScreen.progressBar or loadingText isn't there; a slow load's progress is read from scenes and save data only.");
         }
 
         internal static void StartLoadingPostfix(LoadingScreen __instance)
@@ -830,6 +836,7 @@ namespace FoodTrucks
             LoadTarget = null;
             LoadStatus = null;
             loadError = null;
+            loadWatch = null;
             doomedLoad = false;
             newGame = false;
             newGameStep = null;
@@ -843,11 +850,15 @@ namespace FoodTrucks
         internal static string? LoadStatus { get; private set; }
         private static string? loadError;
         private static int loadAttachesAtStart;
-        private static float loadDeadline;
-        private const float LoadSeconds = 300f;
+        private static LoadWatch? loadWatch;
+        private static float newGameDeadline;
+        private static readonly FieldInfo? ScreenBar = AccessTools.Field(typeof(LoadingScreen), "progressBar");
+        private static readonly FieldInfo? ScreenText = AccessTools.Field(typeof(LoadingScreen), "loadingText");
+
+        internal static bool LoadSlow => LoadStatus == "pending" && loadWatch?.Verdict == LoadVerdict.Slow;
 
         internal static JObject? LoadJson() => LoadTarget == null ? null
-            : new JObject { ["name"] = LoadTarget, ["status"] = LoadStatus, ["error"] = loadError, ["new_game"] = newGameStep };
+            : new JObject { ["name"] = LoadTarget, ["status"] = LoadStatus, ["slow"] = LoadSlow, ["error"] = loadError, ["new_game"] = newGameStep };
 
         private static void BeginLoad(string name)
         {
@@ -858,8 +869,8 @@ namespace FoodTrucks
             newGame = false;
             newGameStep = null;
             loadAttachesAtStart = FoodTrucksSession.Attaches;
-            loadDeadline = UnityEngine.Time.realtimeSinceStartup + LoadSeconds;
             TransitionToSave.saveGameLoadErrored = false;
+            loadWatch = new LoadWatch(UnityEngine.Time.realtimeSinceStartup, LoadProgress());
         }
 
         private static void EndLoad(string status, string? error)
@@ -893,8 +904,50 @@ namespace FoodTrucks
                     TestBridgePump.Instance.StartCoroutine(NewGameSave(LoadTarget!));
                 }
             }
-            if (UnityEngine.Time.realtimeSinceStartup > loadDeadline)
-                EndLoad("failed", $"not in the city with it after {(newGame ? NewGameSeconds : LoadSeconds):F0} seconds; {Where()}");
+            var now = UnityEngine.Time.realtimeSinceStartup;
+            if (newGame)
+            {
+                if (now > newGameDeadline) EndLoad("failed", $"not in the city with it after {NewGameSeconds:F0} seconds; {Where()}");
+                return;
+            }
+            if (loadWatch == null) return;
+            var wasSlow = LoadSlow;
+            switch (loadWatch.Observe(now, LoadProgress()))
+            {
+                case LoadVerdict.Slow:
+                    if (!wasSlow) Log.Info($"Test bridge: load '{LoadTarget}' is slow: not in the city after {LoadWatch.SlowAfterSeconds:F0} seconds, not failed; {Where()}.");
+                    break;
+                case LoadVerdict.Stuck:
+                    EndLoad("failed", $"not in the city with it, and nothing progressed for {LoadWatch.StuckAfterSeconds:F0} seconds; {Where()}");
+                    break;
+                case LoadVerdict.OverLimit:
+                    EndLoad("failed", $"not in the city with it after {LoadWatch.HardLimitSeconds:F0} seconds, the longest a load may take; {Where()}");
+                    break;
+            }
+        }
+
+        private static string LoadProgress()
+        {
+            var parts = new List<string>
+            {
+                Scene(),
+                GameManager.isCitySceneBeingUnloaded.ToString(),
+                FoodTrucksSession.Attaches.ToString(),
+                SaveGameManager.Current == null ? "" : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(SaveGameManager.Current).ToString(),
+                SaveGameManager.Current?.SaveGameName ?? "",
+            };
+            for (var i = 0; i < SceneManager.sceneCount; i++)
+            {
+                var scene = SceneManager.GetSceneAt(i);
+                parts.Add($"{scene.name}:{scene.isLoaded}");
+            }
+            var screen = InstanceBehavior<LoadingScreen>.IsInitialized ? InstanceBehavior<LoadingScreen>.Instance : null;
+            if (screen != null)
+            {
+                if (ScreenText?.GetValue(screen) is Localizor.LanguageChangeEvent.TextLocalizationComponent text && text != null) parts.Add(text.Key ?? "");
+                if (ScreenBar?.GetValue(screen) is UI.Elements.ProgressBar bar && bar != null && bar.slider != null) parts.Add(bar.slider.value.ToString("F3"));
+            }
+            return string.Join("|", parts);
         }
 
         internal const string NewGameCharacter = "FT Playtest";
@@ -922,7 +975,8 @@ namespace FoodTrucks
             newGame = true;
             newGamePreset = Str(args, "preset");
             newGameStep = "main menu";
-            loadDeadline = UnityEngine.Time.realtimeSinceStartup + NewGameSeconds;
+            loadWatch = null;
+            newGameDeadline = UnityEngine.Time.realtimeSinceStartup + NewGameSeconds;
             pump.StartCoroutine(NewGameFlow(name, variables));
             return new JObject { ["loading"] = true, ["name"] = name, ["character"] = NewGameCharacter, ["preset"] = preset };
         }

@@ -634,7 +634,7 @@ class Run:
     def reload(self, name, before):
         """The weekly round trip: load the save just written and check it brought back the same money, stock and places."""
         self.call('load', {'name': name}, 60)
-        self.wait('load.status', {'not_equals': 'pending'}, 600)
+        self.wait('load.status', {'not_equals': 'pending'}, 1830)
         state = self.state()
         if (state.get('load') or {}).get('status') != 'done':
             raise Violation('save', f"loading '{name}' failed: {(state.get('load') or {}).get('error')}", before['day'])

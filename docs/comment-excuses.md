@@ -114,7 +114,7 @@ Code comments are banned (see `AGENTS.md`). The comments listed here were kept b
 - `unity/FoodTrucks/Scripts/SaveGuard.cs:13-27` workaround
 - `unity/FoodTrucks/Scripts/StreetFoodBooks.cs:85-86` known-gap
 - `unity/FoodTrucks/Scripts/TestBridgeCollisions.cs:8-12` known-gap
-- `unity/FoodTrucks/Scripts/TestBridgeCommands.cs:768-774` workaround
+- `unity/FoodTrucks/Scripts/TestBridgeCommands.cs:772-778` workaround
 - `unity/FoodTrucks/Scripts/TestBridgeJob.cs:76-80` imperfect-choice
 - `unity/FoodTrucks/Scripts/TestBridgeJob.cs:122-125` imperfect-choice
 - `unity/FoodTrucks/Scripts/TestBridgeLicence.cs:10-15` workaround
