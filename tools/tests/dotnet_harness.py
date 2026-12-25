@@ -6,7 +6,7 @@ new build and an edit during the build cannot end up under the wrong key. Paths 
 
 Each build writes to its own uniquely named entry and writes its manifest last. Readers accept an entry only when every
 file matches the manifest, so concurrent test processes need no locks: at worst two of them build the same harness.
-Entries unused for MAX_AGE are ignored, and deleted a day later.
+Entries unused for MAX_AGE are ignored, and deleted a day later. Anything else in the cache folder is left alone.
 
 FT_TEST_HARNESS_CACHE overrides the cache folder; point it at an empty folder to rebuild everything.
 """
@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +27,7 @@ from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = 'harness-manifest.json'
+ENTRY_NAME = re.compile(r'[0-9a-f]{32}-[0-9a-f]{32}')
 DAY = 24 * 60 * 60
 MAX_AGE = 14 * DAY
 BUILD_OPTIONS = ('--nologo', '-v:q', '-m:1', '-nr:false', '-p:UseAppHost=false', '-p:NuGetAudit=false')
@@ -66,6 +68,8 @@ def last_used(entry):
 
 def remove_expired(folder):
     for entry in folder.iterdir():
+        if not ENTRY_NAME.fullmatch(entry.name):
+            continue
         try:
             if time.time() - last_used(entry) > MAX_AGE + DAY:
                 shutil.rmtree(entry, ignore_errors=True)

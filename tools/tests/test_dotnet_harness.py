@@ -105,6 +105,14 @@ class DotnetHarnessTests(unittest.TestCase):
         self.assertTrue(entries['ignored'].exists())
         self.assertFalse(entries['deleted'].exists())
 
+    def test_cleanup_leaves_folders_it_did_not_create(self):
+        for name in ('my-old-project', 'a' * 32, f'{"a" * 32}-{"b" * 32}-copy'):
+            (self.cache / name).mkdir(parents=True)
+            (self.cache / name / 'notes.txt').write_text('keep')
+            os.utime(self.cache / name, (0, 0))
+        dotnet_harness.cache_folder()
+        self.assertEqual(len(list(self.cache.glob('*/notes.txt'))), 3)
+
     def test_failed_build_raises_and_leaves_no_entry(self):
         self.returncode = 1
         with self.assertRaisesRegex(AssertionError, 'error CS0000'):
